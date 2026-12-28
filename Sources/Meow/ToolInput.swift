@@ -20,16 +20,29 @@ struct ToolInput: Decodable, Hashable {
     var firstQuestion: String?
     var questionCount = 0
     var runInBackground = false
-    /// The Claude app's next-step box (its `wrap_up` tool): the question it ends a turn with, and its buttons.
+    /// The Claude app's next-step box (its `wrap_up` tool): what was done, the question it ends a turn with, and
+    /// its buttons.
+    var recap: String?
     var ask: String?
-    var actions: [String] = []
+    var actions: [EndQuestion.Answer] = []
 
     private enum Keys: String, CodingKey {
-        case command, filePath, notebookPath, path, url, description, skill, questions, runInBackground, ask, actions
+        case command, filePath, notebookPath, path, url, description, skill, questions, runInBackground, recap, ask, actions
     }
 
     private struct Question: Decodable { var question: String? }
-    private struct Action: Decodable { var label: String? }
+    private struct Action: Decodable {
+        var label: String?
+        var line: String?
+        /// One of the app's own buttons, which comes without words.
+        var action: String?
+        static let words = ["commit": "Commit", "create_pr": "Create a pull request", "merge": "Merge", "fix_ci": "Fix the checks",
+                            "address_comments": "Address the comments", "resolve_conflicts": "Resolve the conflicts", "verify": "Verify it",
+                            "archive": "Archive the session", "new_session": "Start a new session"]
+        var answer: EndQuestion.Answer? {
+            (action.flatMap { Self.words[$0] } ?? label).map { EndQuestion.Answer(label: $0, note: line ?? "") }
+        }
+    }
     private struct Lenient<T: Decodable>: Decodable {
         let value: T?
         init(from decoder: Decoder) throws { value = try? T(from: decoder) }
@@ -53,8 +66,9 @@ struct ToolInput: Decodable, Hashable {
         let questions = ((try? c.decodeIfPresent([Lenient<Question>].self, forKey: .questions)) ?? nil) ?? []
         questionCount = questions.count
         firstQuestion = questions.first?.value?.question
+        recap = text(.recap)
         ask = text(.ask)
-        actions = (((try? c.decodeIfPresent([Lenient<Action>].self, forKey: .actions)) ?? nil) ?? []).compactMap { $0.value?.label }
+        actions = (((try? c.decodeIfPresent([Lenient<Action>].self, forKey: .actions)) ?? nil) ?? []).compactMap { $0.value?.answer }
         runInBackground = ((try? c.decodeIfPresent(Bool.self, forKey: .runInBackground)) ?? nil) ?? false
     }
 }

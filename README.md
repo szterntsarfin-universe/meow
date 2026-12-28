@@ -6,7 +6,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen: Claude Cod
 
 - **Gray cat:** leave it alone. Pink rises and falls in one that is working; an all-gray one is done and seen. **All-pink cat:** your turn. Purple ? needs you, green check is ready, red ! hit an error.
 - **Four sessions show**, with an arrow for the rest, so the strip keeps its size. Minimize it to one paw with the number of sessions waiting for you. Tap the paw to bring the strip back.
-- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. Click any other cat to go to its session.
+- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers, and takes you to Claude to answer. Click any other cat to go to its session.
 
 ![The cards](docs/images/cards.png)
 

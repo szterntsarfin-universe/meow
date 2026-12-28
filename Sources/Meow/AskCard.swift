@@ -26,7 +26,7 @@ struct AskCard: View {
             switch ask.kind {
             case .permission(_, let byClaude, let detail, let verdict): permission(byClaude, detail, verdict)
             case .questions(let questions): question(questions[min(step, questions.count - 1)], of: questions)
-            case .elsewhere(_, let options): elsewhere(options)
+            case .elsewhere(let question, let inClaude): elsewhere(question, inClaude)
             }
         }
         .padding(20)
@@ -40,7 +40,8 @@ struct AskCard: View {
 
     private var headline: String {
         switch ask.kind {
-        case .permission(let title, _, _, _), .elsewhere(let title, _): return title
+        case .permission(let title, _, _, _): return title
+        case .elsewhere: return "" // (it comes after what was done)
         case .questions(let questions): return questions[min(step, questions.count - 1)].text
         }
     }
@@ -52,12 +53,14 @@ struct AskCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 14) {
-            CatView(mood: .asks).frame(width: 56, height: 56)
+        HStack(alignment: headline.isEmpty ? .center : .top, spacing: headline.isEmpty ? 10 : 14) {
+            CatView(mood: .asks).frame(width: headline.isEmpty ? 40 : 56, height: headline.isEmpty ? 40 : 56)
             VStack(alignment: .leading, spacing: 4) {
                 Text(line).font(.system(size: 12, weight: .medium)).foregroundColor(Color(hex: 0xCDBFFF)).lineLimit(1)
-                Text(headline).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !headline.isEmpty {
+                    Text(headline).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 if more > 0 {
                     Text("\(more) more waiting").font(.system(size: 11)).foregroundColor(Theme.secondary)
                 }
@@ -112,13 +115,37 @@ struct AskCard: View {
 
     // MARK: Only to open
 
-    @ViewBuilder private func elsewhere(_ options: [String]) -> some View {
-        if !options.isEmpty {
-            box("The answers it offers", options.map { "\u{2022} " + $0 }.joined(separator: "\n"), lines: 6)
+    /// Like the box in Claude: what was done, the question, its answers. They are plain lines, not buttons: the
+    /// answer is given there.
+    @ViewBuilder private func elsewhere(_ q: EndQuestion, _ inClaude: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !q.recap.isEmpty {
+                Text(q.recap).font(.system(size: 13)).foregroundColor(Theme.secondary).lineSpacing(2)
+                    .lineLimit(6).fixedSize(horizontal: false, vertical: true)
+            }
+            Text(q.text).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        Text("Meow can't answer this one. Open the session to answer it there.")
-            .font(.system(size: 13)).foregroundColor(Theme.chipText).fixedSize(horizontal: false, vertical: true)
-        CardButton("Open session", .main, action: openClaude)
+        if !q.answers.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(Array(q.answers.enumerated()), id: \.offset) { i, answer in
+                    if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(answer.label).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.chipText)
+                        if !answer.note.isEmpty {
+                            Text(answer.note).font(.system(size: 12)).foregroundColor(Theme.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 9)
+                }
+            }
+            .padding(.leading, 14)
+            .overlay(alignment: .leading) { Capsule().fill(Theme.violetFill).frame(width: 3) }
+            .accessibilityElement(children: .combine)
+        }
+        CardButton(inClaude ? "Answer in Claude" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
     }
 
     // MARK: Questions
@@ -194,18 +221,25 @@ private struct CardButton: View {
     enum Look { case main, plain }
     let title: String
     let look: Look
+    /// A small sign after the words (an arrow, for what leaves Meow).
+    let symbol: String?
     let action: () -> Void
     @Environment(\.isEnabled) private var enabled
 
-    init(_ title: String, _ look: Look, action: @escaping () -> Void) {
+    init(_ title: String, _ look: Look, symbol: String? = nil, action: @escaping () -> Void) {
         self.title = title
         self.look = look
+        self.symbol = symbol
         self.action = action
     }
 
     var body: some View {
         Button(action: action) {
-            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+            HStack(spacing: 6) {
+                Text(title).font(.system(size: 13, weight: .semibold))
+                if let symbol { Image(systemName: symbol).font(.system(size: 11, weight: .bold)).accessibilityHidden(true) }
+            }
+                .foregroundColor(.white)
                 .padding(.horizontal, 16).frame(height: 36)
                 .background(Capsule().fill(look == .main ? Theme.violetFill : Color(hex: 0x353045)))
                 .opacity(enabled ? 1 : 0.45)

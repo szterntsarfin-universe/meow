@@ -15,8 +15,8 @@ struct PendingAsk: Identifiable, Equatable {
         case permission(title: String, byClaude: Bool, detail: String, verdict: AskVerdict)
         case questions([AskQuestion])
         /// Waits for something Meow cannot answer (a chat, Cowork, Codex, a plan): it only opens the session.
-        /// With the answers it offers, when known.
-        case elsewhere(String, options: [String])
+        /// `inClaude`: a question Claude ended its turn with.
+        case elsewhere(EndQuestion, inClaude: Bool)
     }
     let id: UUID
     let sessionID: String
@@ -52,9 +52,8 @@ final class AskCenter: ObservableObject {
     /// The user clicked a session that waits: its card opens. (A click on the same one again closes it.)
     func show(_ s: Session, _ question: EndQuestion? = nil) {
         guard shown != s.id else { return close() }
-        opener = waits(s.id) ? nil : PendingAsk(id: UUID(), sessionID: s.id, kind: .elsewhere(question?.text ?? s.liveLine?.text ?? "Needs your answer",
-                                                                                                    options: question?.options ?? []),
-                                                said: "", input: Data(), tool: "")
+        let kind = PendingAsk.Kind.elsewhere(question ?? EndQuestion(text: s.liveLine?.text ?? "Needs your answer"), inClaude: question != nil)
+        opener = waits(s.id) ? nil : PendingAsk(id: UUID(), sessionID: s.id, kind: kind, said: "", input: Data(), tool: "")
         shown = s.id
     }
 

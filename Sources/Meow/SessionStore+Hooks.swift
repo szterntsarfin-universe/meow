@@ -2,8 +2,14 @@ import AppKit
 
 /// A question a turn ended with: it can be answered only in its session.
 struct EndQuestion: Equatable {
+    struct Answer: Hashable {
+        let label: String
+        var note = ""
+    }
     let text: String
-    var options: [String] = []
+    /// What Claude says it did, and the answers it offers, when the question came in the Claude app's box.
+    var recap = ""
+    var answers: [Answer] = []
 
     /// The last line of Claude's message, when it asks something.
     static func ending(_ message: String?) -> EndQuestion? {
@@ -191,7 +197,7 @@ extension SessionStore {
     private func toolEvent(_ event: String, _ p: HookPayload, id: String, headers: [String: String], now: Date) {
         if event == "PreToolUse", p.agentId == nil {
             let ask = p.toolName?.hasSuffix("__wrap_up") == true ? p.toolInput?.ask ?? "" : ""
-            endQuestions[id] = ask.isEmpty ? nil : EndQuestion(text: ask, options: p.toolInput?.actions ?? [])
+            endQuestions[id] = ask.isEmpty ? nil : EndQuestion(text: ask, recap: p.toolInput?.recap ?? "", answers: p.toolInput?.actions ?? [])
         }
         // A question or a plan to approve waits for a person by its nature: it needs you now.
         if event == "PreToolUse", ["AskUserQuestion", "ExitPlanMode"].contains(p.toolName ?? "") {

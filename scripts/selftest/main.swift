@@ -320,14 +320,17 @@ func rules() {
         check("answered there: the card goes", panel.asks.shown == nil && !panel.askPanel.isVisible)
         // A turn that ends with a question: the Claude app's next-step box, or Claude's own last line
         event("UserPromptSubmit", "s3", ["prompt": "x"])
-        event("PreToolUse", "s3", ["tool_name": "mcp__ccd_turn__wrap_up", "tool_input": ["recap": "Done.", "ask": "Which logo should Meow use?",
-                                                                                          "actions": [["label": "The paw"], ["label": "The cat"]]]])
+        event("PreToolUse", "s3", ["tool_name": "mcp__ccd_turn__wrap_up", "tool_input": ["recap": "The strip and the cards are ready. The logo is still a sketch.", "ask": "Which logo should Meow use?",
+                                                                                          "actions": [["label": "The paw", "line": "Pink, and unlike the session cats."], ["label": "The cat", "line": "Same as the sessions."], ["action": "commit"]]]])
         event("Stop", "s3", ["last_assistant_message": "All done."]); await pause(0.3)
         check("the turn ended with a question in its box: it needs you", status("s3") == .waiting && !panel.askPanel.isVisible)
         await open("s3")
         shot("card-end", panel.askPanel)
-        check("its card shows the question, its answers and Open session", find("Which logo", in: panel.askPanel) != nil
-            && find("Open session", in: panel.askPanel) != nil && panel.asks.card?.kind == .elsewhere("Which logo should Meow use?", options: ["The paw", "The cat"]))
+        check("its card shows the question, what was done, its answers and the way to Claude", find("Which logo", in: panel.askPanel) != nil
+            && find("The strip and", in: panel.askPanel) != nil && find("Answer in Claude", in: panel.askPanel) != nil
+            && panel.asks.card?.kind == .elsewhere(EndQuestion(text: "Which logo should Meow use?", recap: "The strip and the cards are ready. The logo is still a sketch.",
+                                                               answers: [.init(label: "The paw", note: "Pink, and unlike the session cats."),
+                                                                         .init(label: "The cat", note: "Same as the sessions."), .init(label: "Commit")]), inClaude: true))
         event("UserPromptSubmit", "s3", ["prompt": "The paw"]); await pause(0.4)
         check("answered in Claude: the card goes and it works", !panel.askPanel.isVisible && status("s3") == .thinking)
         event("Stop", "s3", ["last_assistant_message": "The paw is in."])
@@ -336,12 +339,17 @@ func rules() {
         check("a question as its last line: it needs you", status("s3") == .waiting && store.endQuestions["s3"]?.text == "Should I send it?")
         event("Notification", "s3", ["notification_type": "idle_prompt"])
         check("a minute later it still does", status("s3") == .waiting)
-        event("UserPromptSubmit", "s3", ["prompt": "x"]); event("Stop", "s3")
+        await open("s3"); shot("card-plain", panel.askPanel)
+        check("its card: the question and the way to Claude", find("Should I send it", in: panel.askPanel) != nil && find("Answer in Claude", in: panel.askPanel) != nil)
+        event("UserPromptSubmit", "s3", ["prompt": "x"]); event("Stop", "s3"); await pause(0.3)
         func chat(_ status: String) {
             let body = try! JSONSerialization.data(withJSONObject: ["hook_event_name": "ExternalStatus", "session_id": "web-0a1b2c3d", "source": "Chrome",
                                                                     "status": status, "title": "Trip to Lisbon", "url": "https://claude.ai/chat/0a1b2c3d"])
             store.handle(body: body, headers: [:])
         }
+        // (As the extension does: a chat with no open tab leaves the list at the next look, every 30 seconds.)
+        store.handle(body: try! JSONSerialization.data(withJSONObject: ["hook_event_name": "ExternalOpen", "session_id": "open", "source": "Chrome", "instance": "test",
+                                                                       "takenAt": Date().timeIntervalSince1970 * 1000, "chats": ["0a1b2c3d"], "code": []] as [String: Any]), headers: [:])
         chat("thinking"); await pause(0.2); chat("waiting"); await pause(1.2)
         check("a chat in Chrome asks: nothing opens by itself", !panel.askPanel.isVisible && status("web-0a1b2c3d") == .waiting)
         await open("web-0a1b2c3d")
@@ -353,7 +361,8 @@ func rules() {
         await open("web-0a1b2c3d"); await open("s7")
         check("a click on another cat: its card instead", panel.asks.shown == "s7" && find("Allow once", in: panel.askPanel) != nil)
         _ = press("Allow once"); r = await result(run); await pause(0.5)
-        check("answered: no other card opens", r.decision?["behavior"] as? String == "allow" && !panel.askPanel.isVisible && status("web-0a1b2c3d") == .waiting)
+        check("answered: no other card opens", r.decision?["behavior"] as? String == "allow" && !panel.askPanel.isVisible && status("web-0a1b2c3d") == .waiting,
+              "\(r) card: \(panel.asks.shown ?? "none"), chat: \(String(describing: status("web-0a1b2c3d")))")
         await open("web-0a1b2c3d"); chat("done"); await pause(0.3)
         check("the chat was answered: its card goes", !panel.askPanel.isVisible)
         store.remove("web-0a1b2c3d")
