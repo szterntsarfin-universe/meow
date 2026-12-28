@@ -1,6 +1,6 @@
 # Meow (beta)
 
-A cat for each of your AI sessions, at the edge of your Mac's screen. It works with Claude Code in the Claude app, the ChatGPT app, and Dot, ChatGPT's agent. Answer Claude Code right from its cat; for ChatGPT and Dot, one click opens the app.
+A cat for each of your AI sessions, at the edge of your Mac's screen. It works with Claude Code and chats in the Claude app, the ChatGPT app, and Dot, ChatGPT's agent. Answer Claude Code right from its cat; for the others, one click takes you there.
 
 ![The strip, the open list and the minimized paw](docs/images/meow.png)
 
@@ -15,6 +15,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen. It works w
 | | What its cat shows | What you can do from it |
 |---|---|---|
 | Claude Code, in the Claude app | Working, needs you, ready, error | Allow, Deny, pick an answer, or open the session |
+| Chats in the Claude app | Working, ready, or needs you when the reply ends with a question | See the question, open the chat |
 | ChatGPT app, regular chats | Ready, when a reply arrives | Open ChatGPT |
 | Dot, ChatGPT's agent | Working, and ready when it replies or reacts | Open ChatGPT |
 
@@ -22,7 +23,8 @@ These are the ones tested in real use, on one Mac.
 
 ## What it does not do
 
-- It does not answer ChatGPT or Dot from the cat. You reply in ChatGPT.
+- It does not answer Claude chats, ChatGPT or Dot from the cat. You reply in the app.
+- It follows a Claude chat only while it is open in a Claude window, and only once you turn on the Accessibility switch (see below).
 - It does not show that a regular ChatGPT chat is working, only that a reply came.
 - It has no place to type. To write a reply, open the session.
 - It does not start by itself when you turn on your Mac, and it does not update itself: to get a new version, download and install again.
@@ -34,7 +36,7 @@ These are the ones tested in real use, on one Mac.
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
 - What Meow reads stays on your Mac, and it uses no Claude tokens.
-- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you don't need these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
+- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither Claude chats nor these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
 
 ## Install
 
