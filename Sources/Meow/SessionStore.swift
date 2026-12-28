@@ -759,7 +759,7 @@ final class SessionStore: ObservableObject {
     /// Status from a watcher inside this app (the Claude desktop app watcher).
     /// `seen`: that window is in front, so the user is looking at the session.
     func applyExternal(id: String, status: SessionStatus, title: String, url: String, source: String,
-                       dataDir: String = "", account: String? = nil, seen: Bool = false) {
+                       dataDir: String = "", account: String? = nil, seen: Bool = false, question: EndQuestion? = nil) {
         // A Code session in the desktop app is usually listed already, from its hooks or from the app's own
         // records on disk. Then the window only adds what it knows (how to bring it forward), not a second row.
         let prefix = id.hasPrefix("desktop-cowork-") ? "desktop-cowork-" : "desktop-code-"
@@ -786,6 +786,7 @@ final class SessionStore: ObservableObject {
                 if seen { s.unseen = false }
                 list[i] = s
                 Self.dropWindowTwins(&list)
+                if !s.hooked { endQuestions[s.id] = question }
                 let result = sorted(list)
                 if result != sessions { sessions = result }
                 if stopped, heardFrom.contains(s.id) { onNotice?(s, s.status.label) }
@@ -798,6 +799,7 @@ final class SessionStore: ObservableObject {
             || id.hasPrefix(prefix) && staysRemoved(String(id.dropFirst(prefix.count)), status: status) { return }
         var p = HookPayload()
         p.sessionId = id
+        endQuestions[id] = question
         upsert(id, payload: p, headers: [:], now: Date(), hooked: false, seen: seen) { s in
             s.status = status
             Self.setExternalTitle(&s, title)

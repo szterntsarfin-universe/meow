@@ -221,7 +221,7 @@ struct SessionList: View {
                              name: strip ? "Minimize to one paw" : "Show the strip") { controller.style = strip ? .button : .strip }
             }
             .padding(.top, Metrics.margin)
-            .padding(.trailing, Metrics.margin + 26)
+            .padding(.trailing, Metrics.margin + 16) // (midway between the search box and the dots)
             .besideIcons()
         }
     }

@@ -360,6 +360,10 @@ final class DesktopWatcher {
         let stop: Bool
         let approval: Bool
         let links: [String]
+        /// The question a chat's or Cowork task's last reply ends with.
+        let question: String?
+        /// The page's last pieces without their words, for the log of a trial.
+        let outline: String
         /// It is its app's focused window.
         let focused: Bool
     }
@@ -462,15 +466,26 @@ final class DesktopWatcher {
         var approval = false
         var visited = 0
         var links: [String] = []
+        // What a chat's page says, in order (a Code session's own hooks tell its question).
+        var pieces: [Piece] = []
+        var isChat = false
 
-        func walk(_ el: AXUIElement, depth: Int) {
+        func walk(_ el: AXUIElement, depth: Int, parent: Int = 0) {
             if visited > 6000 || depth > 60 { return }
             visited += 1
             let role = string(el, kAXRoleAttribute)
-            if role == "AXWebArea", webArea == nil { webArea = el }
+            let number = visited
+            if role == "AXWebArea", webArea == nil {
+                webArea = el
+                isChat = Self.sessionKey(from: url(el)).map { !$0.id.hasPrefix("code-") } ?? false
+            }
+            if isChat, role == kAXStaticTextRole, let text = string(el, kAXValueAttribute), !text.isEmpty {
+                pieces.append(Piece(text: text, parent: parent))
+            }
             if role == kAXButtonRole {
                 let label = [string(el, kAXDescriptionAttribute), string(el, kAXTitleAttribute)]
                     .compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                if isChat { pieces.append(Piece(text: label, parent: parent, button: true)) }
                 if label.range(of: #"\b(stop|interrupt)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { stop = true }
                 let range = NSRange(label.startIndex..., in: label)
                 if approvalText.firstMatch(in: label, range: range) != nil { approval = true }
@@ -491,20 +506,53 @@ final class DesktopWatcher {
             if role == "AXLink", let label = string(el, kAXDescriptionAttribute) ?? string(el, kAXTitleAttribute) {
                 links.append(label)
             }
-            for child in children(el) { walk(child, depth: depth + 1) }
+            for child in children(el) { walk(child, depth: depth + 1, parent: number) }
         }
         walk(window, depth: 0)
 
         guard let web = webArea else { return nil }
         let rawTitle = string(web, kAXTitleAttribute) ?? string(window, kAXTitleAttribute) ?? ""
         return Reading(pid: pid, window: window, url: url(web), title: rawTitle, stop: stop, approval: approval,
-                       links: links, focused: focused)
+                       links: links, question: stop ? nil : Self.question(endingReplyIn: pieces),
+                       outline: Self.outline(pieces), focused: focused)
+    }
+
+    /// One text or button of a page; `parent` tells which ones are one paragraph.
+    struct Piece {
+        let text: String
+        let parent: Int
+        var button = false
+    }
+
+    /// The question the last reply on a chat's page ends with. A reply is followed by its own row of buttons
+    /// (Copy, thumbs up and down, Retry): what stands right before the last such row is the reply's last line.
+    static func question(endingReplyIn pieces: [Piece]) -> String? {
+        let row = #"^(copy( message| response)?|retry|regenerate|good response|bad response|give (positive|negative) feedback)$"#
+        guard var at = pieces.lastIndex(where: {
+            $0.button && $0.text.range(of: row, options: [.regularExpression, .caseInsensitive]) != nil
+        }) else { return nil }
+        while at >= 0, pieces[at].button { at -= 1 }
+        guard at >= 0 else { return nil }
+        var line = pieces[at].text
+        while at > 0, !pieces[at - 1].button, pieces[at - 1].parent == pieces[at].parent {
+            at -= 1
+            line = pieces[at].text + line
+        }
+        return EndQuestion.ending(line)?.text
+    }
+
+    /// The end of a page as kinds and lengths only (a short button's label is kept).
+    static func outline(_ pieces: [Piece]) -> String {
+        pieces.suffix(45).map { p in
+            p.button ? "[" + (p.text.count <= 26 ? p.text : "\(p.text.count)") + "]"
+                : "\(p.parent):\(p.text.count)" + (p.text.trimmingCharacters(in: .whitespaces).hasSuffix("?") ? "?" : "")
+        }.joined(separator: " ")
     }
 
     /// Takes one window's reading into the list. On the main thread.
     @discardableResult
     private func apply(_ r: Reading) -> SessionStatus? {
-        OneTap.note("window: \(Self.shape(r.url)) stop=\(r.stop) asks=\(r.approval)", once: true)
+        OneTap.note("window: \(Self.shape(r.url)) stop=\(r.stop) asks=\(r.approval) question=\(r.question != nil) \(r.outline)", once: true)
         guard let found = Self.sessionKey(from: r.url) else { return nil }
         let chatID = found.id
         let pid = r.pid
@@ -522,10 +570,10 @@ final class DesktopWatcher {
         }
 
         // A question or approval waiting for you wins over "thinking".
-        let status: SessionStatus = approval ? .waiting : (stop ? .thinking : .done)
+        let status: SessionStatus = approval || r.question != nil ? .waiting : (stop ? .thinking : .done)
         // The user is looking at this session when its window is the front one of the front app.
         let seen = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && r.focused
-        let key = "\(status)|\(title)|\(seen)"
+        let key = "\(status)|\(title)|\(seen)|\(r.question ?? "")"
         // (Nothing new in the window, but its session was marked unseen after the last look, by its hook: the
         // user is looking at it, so the mark has to go.)
         guard lastKeys[chatID] != key || (seen && store?.isUnseen(desktopID: "desktop-\(chatID)") == true) else { return status }
@@ -538,7 +586,8 @@ final class DesktopWatcher {
             source: "Claude app",
             dataDir: attached[pid]?.dataDir ?? "",
             account: accountOfCopy[pid],
-            seen: seen
+            seen: seen,
+            question: r.question.map { EndQuestion(text: $0) }
         )
         return status
     }

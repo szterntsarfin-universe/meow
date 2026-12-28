@@ -55,6 +55,28 @@ func addresses() {
     check("claude app: the log leaves ids out", DesktopWatcher.shape("https://claude.ai/cowork/" + id) == "cowork/<id>")
 }
 
+/// A chat's reply that ends with a question waits for the user.
+func chatQuestions() {
+    typealias P = DesktopWatcher.Piece
+    let row = ["Copy", "Give positive feedback", "Give negative feedback", "Retry"].map { P(text: $0, parent: 9, button: true) }
+    let after = [P(text: "Claude is AI and can make mistakes. OK?", parent: 12), P(text: "Send", parent: 13, button: true)]
+    func ends(_ said: [P]) -> String? { DesktopWatcher.question(endingReplyIn: said + row + after) }
+    check("chat: ends with a question", ends([P(text: "Here it is.", parent: 1), P(text: "Which one, ", parent: 2), P(text: "A", parent: 2), P(text: " or B?", parent: 2)]) == "Which one, A or B?")
+    check("chat: ends with no question", ends([P(text: "Which one?", parent: 1), P(text: "I took A.", parent: 2)]) == nil)
+    check("chat: only the last reply counts", ends([P(text: "Which one?", parent: 1)] + row + [P(text: "A", parent: 3), P(text: "Done.", parent: 4)]) == nil)
+    check("chat: a reply still coming has no row yet", DesktopWatcher.question(endingReplyIn: [P(text: "Which one?", parent: 1)]) == nil)
+    check("chat: the log leaves the words out", !DesktopWatcher.outline([P(text: "secret plan?", parent: 1)]).contains("secret"))
+
+    let store = SessionStore()
+    let id = "desktop-0c5a2f1e-1111-4222-8333-abcdefabcdef", url = "claude://claude.ai/chat/x"
+    func now() -> SessionStatus? { store.sessions.first { $0.id == id }?.status }
+    store.applyExternal(id: id, status: .thinking, title: "Chat", url: url, source: "Claude app")
+    store.applyExternal(id: id, status: .waiting, title: "Chat", url: url, source: "Claude app", question: EndQuestion(text: "Which one?"))
+    check("chat: its cat waits, with the question on its card", now() == .waiting && store.endQuestions[id]?.text == "Which one?")
+    store.applyExternal(id: id, status: .thinking, title: "Chat", url: url, source: "Claude app")
+    check("chat: answered, the question is gone", now() == .thinking && store.endQuestions[id] == nil)
+}
+
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.
 func dotLog() {
     let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
@@ -169,7 +191,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap(); catTimes(); addresses(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }

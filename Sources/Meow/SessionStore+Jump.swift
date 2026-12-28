@@ -13,7 +13,9 @@ extension SessionStore {
             sessions = list
         }
         // A finished turn's question was seen then: its cat rests, like any finished session that was opened.
-        if endQuestions[s.id] != nil, let i = sessions.firstIndex(where: { $0.id == s.id }), sessions[i].status == .waiting {
+        // (Not a chat's or a Cowork task's: their window says when it was answered.)
+        let windowTells = !s.hooked && (s.id.hasPrefix("desktop-") || s.desktopKey.hasPrefix("desktop-cowork-"))
+        if !windowTells, endQuestions[s.id] != nil, let i = sessions.firstIndex(where: { $0.id == s.id }), sessions[i].status == .waiting {
             endQuestions[s.id] = nil
             var list = sessions
             list[i].status = .done
