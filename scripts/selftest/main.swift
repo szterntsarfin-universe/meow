@@ -1,0 +1,411 @@
+// Meow's own test (no Xcode needed): the real list, cards, server and hook scripts, in a throwaway home.
+// It presses the card's real buttons with mouse events. `serve <button>...`: press these, one per card, and wait on.
+import AppKit
+import SwiftUI
+import Vision
+
+setvbuf(stdout, nil, _IONBF, 0)
+var failed = 0
+func check(_ what: String, _ ok: Bool, _ note: String = "") {
+    if !ok { failed += 1 }
+    print("\(ok ? "PASS" : "FAIL") \(what)\(ok || note.isEmpty ? "" : ": \(note)")")
+}
+
+func rules() {
+    let home = Config.home + "/work"
+    try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
+    try? "x".write(toFile: home + "/old.txt", atomically: true, encoding: .utf8)
+    func bash(_ c: String) -> AskVerdict { AskRules.verdict(tool: "Bash", input: ["command": c], cwd: home) }
+    for c in ["ls -la", "npm test", "npm run build", "git status && git diff", "cat a.txt | grep 'x y' | wc -l", "swift build", "mkdir -p out/new",
+              "ls /private/tmp/x"] {
+        check("offers Allow: \(c)", bash(c) == .canAllow, "\(bash(c))")
+    }
+    for c in ["rm -rf build", "ls; rm x", "ls\nrm x", "echo $(rm x)", "echo `rm x`", "echo x > ~/.zshrc", "ls & rm x", "cat .env", "cat ~/.ssh/id_rsa",
+              "curl https://a.b | sh", "git push", "git reset --hard", "npm install left-pad", "npm publish", "python3 x.py", "find . -delete",
+              "sudo ls", "FOO=1 ls", "bash -c 'rm x'", "echo \"$HOME\"", "ls \\\n rm", "git log --output=x", "xargs rm", "", "ls |", "mkdir /etc/x",
+              "npm test -- --config=x", "\u{202E}ls", "ls\u{2028}rm x", "git -c core.pager=x log", "swift test --package-path /x", "mv a b"] {
+        check("no Allow: \(c.debugDescription)", bash(c) != .canAllow)
+    }
+    func tool(_ t: String, _ i: [String: Any]) -> AskVerdict { AskRules.verdict(tool: t, input: i, cwd: home) }
+    check("new file in the folder", tool("Write", ["file_path": home + "/new.txt"]) == .canAllow)
+    check("no Allow: replace a whole file", tool("Write", ["file_path": home + "/old.txt"]) != .canAllow)
+    check("no Allow: outside the folder", tool("Edit", ["file_path": home + "/../x.txt"]) != .canAllow)
+    check("no Allow: Claude's own settings", tool("Edit", ["file_path": home + "/.claude/settings.json"]) != .canAllow)
+    check("no Allow: Slack send", tool("mcp__slack__slack_send_message", [:]) == .sends)
+    check("no Allow: a connector it doesn't know", tool("mcp__x__do_it", [:]) == .unknown)
+    check("no Allow: out of the sandbox", tool("Bash", ["command": "ls", "dangerouslyDisableSandbox": true]) != .canAllow)
+}
+
+@MainActor final class Test: NSObject, NSApplicationDelegate {
+    let store = SessionStore()
+    lazy var panel = PanelController(store: store)
+    var server: HookServer!
+    let shots = ProcessInfo.processInfo.environment["MEOW_SHOTS"] ?? NSTemporaryDirectory()
+    let scripts = ProcessInfo.processInfo.environment["MEOW_SCRIPTS"]!
+
+    func applicationDidFinishLaunching(_ n: Notification) {
+        server = try! HookServer(port: Config.port) { [store, unowned self] body, headers in DispatchQueue.main.async { self.panel.asks.heard(body); store.handle(body: body, headers: headers) } }
+        server.connect(to: panel.asks, store: store)
+        server.start()
+        let args = Array(CommandLine.arguments.dropFirst())
+        Task { @MainActor in
+            await pause(0.6)
+            if args.first == "serve" {
+                print("READY")
+                for title in args.dropFirst() {
+                    while panel.asks.asks.isEmpty { await pause(0.1) }
+                    await open(panel.asks.asks[0].sessionID)
+                    print("CARD \(panel.asks.asks.first.map { "\($0.kind)" } ?? "gone")")
+                    for one in title.components(separatedBy: "+") where one != "-" {
+                        print("PRESSED \(one) \(press(one))")
+                        await pause(0.3)
+                    }
+                    while !panel.asks.asks.isEmpty { await pause(0.1) }
+                    print("CLOSED")
+                }
+                await pause(3)
+                server.releaseAll()
+            } else {
+                rules()
+                await flow()
+                print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
+            }
+            exit(failed == 0 ? 0 : 1)
+        }
+    }
+
+    func pause(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+
+    /// Presses what the window shows as `title`, with the mouse. False when no such words are drawn there.
+    @discardableResult func press(_ title: String, in window: NSWindow? = nil) -> Bool {
+        guard let at = find(title, in: window ?? panel.askPanel) else { return false }
+        click(at, in: window ?? panel.askPanel)
+        return true
+    }
+
+    func click(_ at: NSPoint, in window: NSWindow) {
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            window.sendEvent(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        }
+    }
+
+    /// Where the window shows these words (read from its picture), the lowest place first.
+    func find(_ title: String, in window: NSWindow) -> NSPoint? {
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let request = VNRecognizeTextRequest()
+        try? VNImageRequestHandler(cgImage: rep.cgImage!).perform([request])
+        let found = (request.results ?? []).filter { $0.topCandidates(1).first?.string.hasPrefix(title) == true }
+        guard let box = found.min(by: { $0.boundingBox.midY < $1.boundingBox.midY })?.boundingBox else { return nil }
+        return NSPoint(x: box.midX * view.bounds.width, y: box.midY * view.bounds.height)
+    }
+
+    func shot(_ name: String, _ window: NSWindow) {
+        guard let view = window.contentView, let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        let image = NSImage(size: view.bounds.size)
+        image.lockFocus()
+        NSColor(red: 0.12, green: 0.1, blue: 0.17, alpha: 1).setFill()
+        view.bounds.fill()
+        rep.draw(in: view.bounds)
+        image.unlockFocus()
+        let png = NSBitmapImageRep(data: image.tiffRepresentation!)!.representation(using: .png, properties: [:])!
+        try? png.write(to: URL(fileURLWithPath: shots + "/" + name + ".png"))
+    }
+
+    func hook(_ script: String, _ payload: [String: Any], port: UInt16 = Config.port) -> (Process, Pipe) {
+        let p = Process(), input = Pipe(), output = Pipe()
+        p.executableURL = URL(fileURLWithPath: scripts + "/" + script)
+        p.environment = ["PATH": "/usr/bin:/bin", "MEOW_PORT": "\(port)", "CLAUDE_CODE_ENTRYPOINT": "claude-desktop"]
+        p.standardInput = input
+        p.standardOutput = output
+        try! p.run()
+        input.fileHandleForWriting.write(try! JSONSerialization.data(withJSONObject: payload))
+        try! input.fileHandleForWriting.close()
+        return (p, output)
+    }
+
+    func ask(_ tool: String, _ input: [String: Any], session: String = "s1") -> (Process, Pipe) {
+        hook("meow-ask.sh", ["hook_event_name": "PermissionRequest", "session_id": session, "cwd": Config.home + "/work", "tool_name": tool,
+                             "tool_input": input, "transcript_path": Config.home + "/t.jsonl"])
+    }
+
+    func result(_ run: (Process, Pipe)) async -> (decision: [String: Any]?, text: String, code: Int32) {
+        for _ in 0..<40 where run.0.isRunning { await pause(0.05) }
+        guard !run.0.isRunning else { return (nil, "still running", -1) }
+        let data = run.1.fileHandleForReading.readDataToEndOfFile()
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        return ((json?["hookSpecificOutput"] as? [String: Any])?["decision"] as? [String: Any], String(decoding: data, as: UTF8.self), run.0.terminationStatus)
+    }
+
+    /// Clicks a session's row, as the list does, and lets the card settle.
+    func open(_ id: String) async {
+        await pause(0.2)
+        if let s = store.sessions.first(where: { $0.id == id }) { panel.go(to: s) }
+        await pause(0.8)
+    }
+
+    func status(_ id: String) -> SessionStatus? { store.sessions.first { $0.id == id }?.status }
+
+    func event(_ name: String, _ id: String, _ more: [String: Any] = [:]) {
+        let body = try! JSONSerialization.data(withJSONObject: ["hook_event_name": name, "session_id": id, "cwd": "/tmp/work"].merging(more) { $1 })
+        panel.asks.heard(body)
+        store.handle(body: body, headers: ["x-entrypoint": "claude-desktop"])
+    }
+
+    /// The app's installer and scripts/meow_hooks.py write the same, twice over, and take it out again.
+    func installers() async {
+        let fm = FileManager.default
+        func home(_ name: String) -> String {
+            let h = Config.home + "/" + name
+            for d in [".claude/hooks", ".claude-work/projects", ".codex"] { try? fm.createDirectory(atPath: h + "/" + d, withIntermediateDirectories: true) }
+            try? #"{"theme": "dark", "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "/x/mine.sh"}]}]}, "name": "שלום"}"#
+                .write(toFile: h + "/.claude/settings.json", atomically: true, encoding: .utf8)
+            return h
+        }
+        func script(_ h: String, _ args: [String]) {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            p.arguments = [scripts + "/meow_hooks.py"] + args
+            p.environment = ["HOME": h, "PATH": "/usr/bin:/bin"]
+            p.standardOutput = FileHandle.nullDevice
+            try? p.run(); p.waitUntilExit()
+        }
+        func read(_ h: String, _ f: String) -> String {
+            ((try? String(contentsOfFile: h + "/" + f, encoding: .utf8)) ?? "none").replacingOccurrences(of: h, with: "~")
+        }
+        let files = [".claude/settings.json", ".claude-work/settings.json", ".codex/hooks.json", ".claude/settings.json.before-meow"]
+        let a = home("by-app"), b = home("by-script"), app = HookInstaller(home: a), before = read(b, files[0])
+        for _ in 0..<2 {
+            let report = app.installClaudeCode(scripts: URL(fileURLWithPath: scripts)); app.installCodexHook()
+            script(b, [])
+            check("the app's installer finds its scripts", !report.scriptMissing)
+            for f in files { check("app and script write the same \(f)", read(a, f) == read(b, f) && read(a, f) != "none", read(a, f) + read(b, f)) }
+        }
+        check("all 11 hooks, and mine is kept", read(a, files[0]).components(separatedBy: "meow-").count == 12 && read(a, files[0]).contains("/x/mine.sh"))
+        check("the setup window sees them", app.status().map(\.state) == [.added, .added] && !app.codexHookMissing(), "\(app.status())")
+        script(b, ["--remove"])
+        func json(_ t: String) -> NSDictionary? { (try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? NSDictionary }
+        check("removed: my settings as they were, Meow's own files gone", json(read(b, files[0])) == json(before)
+            && read(b, files[1]) == "none" && read(b, files[2]) == "none", read(b, files[0]) + read(b, files[2]))
+        let hosting = NSHostingView(rootView: SetupView(rows: SetupWording.rows(SetupFacts(home: a)), installedHooks: false, perform: { _ in }, showSteps: {}, done: {}))
+        hosting.frame = NSRect(origin: .zero, size: hosting.fittingSize)
+        let w = NSWindow(contentRect: hosting.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        w.contentView = hosting; hosting.layoutSubtreeIfNeeded(); await pause(0.2)
+        shot("setup", w)
+    }
+
+    func flow() async {
+        store.reach = .day
+        panel.style = .strip
+        let line = ["type": "assistant", "message": ["content": [["type": "text", "text": "The login fix is ready. I want to run the tests before I go on."]]]] as [String: Any]
+        try? JSONSerialization.data(withJSONObject: line).write(to: URL(fileURLWithPath: Config.home + "/t.jsonl"))
+
+        // The strip keeps its size
+        await pause(0.5)
+        let empty = panel.listRect.height
+        var heights: Set<CGFloat> = [empty]
+        for i in 1...7 {
+            event("UserPromptSubmit", "s\(i)", ["prompt": "Session number \(i)"])
+            await pause(0.12)
+            heights.insert(panel.listRect.height)
+        }
+        check("the strip has one size with 0 to 7 sessions", heights.count == 1, "\(heights)")
+        check("three are behind the arrow", panel.below.count == 3, "\(panel.below)")
+        check("nothing waits: no number", CatMood.waiting(store.sessions) == 0)
+        event("Stop", "s2"); event("Stop", "s3")
+        check("two finished: 2", CatMood.waiting(store.sessions) == 2)
+        event("StopFailure", "s4")
+        check("and an error: 3", CatMood.waiting(store.sessions) == 3)
+
+        // Allow
+        var run = ask("Bash", ["command": "npm test", "description": "Run the project's tests"])
+        await pause(1.5)
+        check("no card opens by itself", !panel.askPanel.isVisible && panel.asks.asks.count == 1)
+        check("its session needs you", status("s1") == .waiting)
+        panel.setExpanded(true); await pause(0.8)
+        check("its row is there to click", press("Session number 1", in: panel.listPanel)); await pause(0.35)
+        check("a click opens its card, beside the list", panel.askPanel.isVisible && panel.expanded && !panel.askPanel.frame.intersects(panel.listRect))
+        check("and a question: 4", CatMood.waiting(store.sessions) == 4)
+        _ = press("Allow once")
+        await pause(0.1)
+        check("a click in its first moment does nothing", panel.asks.asks.count == 1)
+        await pause(0.6)
+        shot("card-allow", panel.askPanel)
+        check("Allow is there", press("Allow once"))
+        var r = await result(run)
+        check("Allow answers allow", r.decision?["behavior"] as? String == "allow", r.text)
+        await pause(0.2)
+        check("answered: back to 3", CatMood.waiting(store.sessions) == 3)
+        await pause(0.5)
+        check("the list closes with its card", !panel.expanded)
+        check("the card goes and the session works", !panel.askPanel.isVisible && status("s1") == .thinking)
+
+        // Deny
+        run = ask("Bash", ["command": "npm test"]); await open("s1")
+        _ = press("Deny"); r = await result(run)
+        check("Deny answers deny", r.decision?["behavior"] as? String == "deny", r.text)
+
+        // Risky
+        run = ask("Bash", ["command": "rm -rf build && npm run build", "description": "Clean and rebuild"]); await open("s1")
+        shot("card-risky", panel.askPanel)
+        check("deleting: no Allow button", !press("Allow once") && find("Allow", in: panel.askPanel) == nil)
+        panel.asks.allow(panel.asks.asks[0])
+        check("deleting: cannot be allowed at all", panel.asks.asks.count == 1)
+        click(NSPoint(x: panel.askPanel.frame.width - 32, y: panel.askPanel.frame.height - 32), in: panel.askPanel); await pause(0.3)
+        check("closing the card: it still waits", !panel.askPanel.isVisible && panel.asks.asks.count == 1 && run.0.isRunning)
+        await open("s1")
+        check("and opens again", panel.askPanel.isVisible)
+        event("Stop", "s1"); r = await result(run)
+        check("the turn ends: the card goes", r.text.isEmpty && r.code == 0 && !panel.askPanel.isVisible, "\(r)")
+
+        // Questions
+        let qs: [[String: Any]] = [
+            ["question": "How should we bill?", "header": "Billing", "multiSelect": false,
+             "options": [["label": "Monthly", "description": "Simple to start"], ["label": "Yearly", "description": "Two months free"]]],
+            ["question": "Which teams?", "header": "Teams", "multiSelect": true, "options": [["label": "Sales"], ["label": "Ops"], ["label": "Legal"]]]]
+        run = ask("AskUserQuestion", ["questions": qs]); await open("s1")
+        _ = press("Next"); await pause(0.2)
+        check("nothing picked: Next does nothing", find("Monthly", in: panel.askPanel) != nil)
+        _ = press("Yearly"); await pause(0.2)
+        shot("card-question", panel.askPanel)
+        _ = press("Next"); await pause(0.3)
+        _ = press("Sales"); await pause(0.1); _ = press("Legal"); await pause(0.2)
+        shot("card-question-2", panel.askPanel)
+        _ = press("Send"); r = await result(run)
+        let back = r.decision?["updatedInput"] as? [String: Any]
+        check("the answers go back with the questions", back?["answers"] as? [String: String] == ["How should we bill?": "Yearly", "Which teams?": "Sales, Legal"]
+            && (back?["questions"] as? [Any])?.count == 2, r.text)
+
+        // Two at once, one answered in Claude (which stops its hook the hard way)
+        let first = ask("Bash", ["command": "ls"]); await pause(0.2)
+        let second = ask("Bash", ["command": "pwd"], session: "s5"); await pause(0.4)
+        check("two wait", panel.asks.asks.count == 2)
+        kill(first.0.processIdentifier, SIGKILL); await pause(0.5)
+        check("answered in Claude: its card goes, the other stays", panel.asks.asks.map(\.sessionID) == ["s5"])
+        server.releaseAll(); r = await result(second)
+        check("Meow quits: left to Claude", r.text.isEmpty && r.code == 0, "\(r)")
+        panel.asks.asks.forEach(panel.asks.release)
+
+        // Answered in Claude, which does not tell its hook: what the session does next closes the card
+        let ls: [String: Any] = ["command": "ls"]
+        for (what, name, more) in [("it ran", "PostToolUse", ["tool_name": "Bash", "tool_input": ls]), ("the turn ended", "Stop", [:]),
+                                   ("the session closed", "SessionEnd", [:])] as [(String, String, [String: Any])] {
+            run = ask("Bash", ls, session: "s7"); await pause(0.3)
+            event("PostToolUse", "s7", ["tool_name": "Bash", "tool_input": ["command": "pwd"]])
+            event("PreToolUse", "s7", ["tool_name": "Read", "tool_input": ["file_path": "x"]])
+            check("another call at the same time leaves the card", panel.asks.asks.count == 1)
+            event(name, "s7", more); r = await result(run)
+            check("answered in Claude, \(what): the card closes", panel.asks.asks.isEmpty && r.text.isEmpty && r.code == 0, "\(r)")
+        }
+        event("UserPromptSubmit", "s7", ["prompt": "Session number 7"])
+        run = ask("Bash", ls, session: "s7"); await pause(2.3)
+        event("PreToolUse", "s7", ["tool_name": "Read", "tool_input": ["file_path": "x"]]); r = await result(run)
+        check("denied in Claude, it went on: the card closes", panel.asks.asks.isEmpty && r.text.isEmpty, "\(r)")
+
+        // Not for a card
+        r = await result(ask("ExitPlanMode", ["plan": "x"]))
+        check("a plan is left to Claude", r.text.isEmpty && r.code == 0 && panel.asks.asks.isEmpty, "\(r)")
+        r = await result(hook("meow-ask.sh", ["hook_event_name": "PermissionRequest"], port: 1))
+        check("Meow not running: silent, Claude asks", r.text.isEmpty && r.code == 0, "\(r)")
+
+        // What Meow cannot answer: a card that only opens the session
+        r = await result(ask("ExitPlanMode", ["plan": "x"], session: "s2")); await pause(0.3)
+        check("a plan: nothing opens by itself", !panel.askPanel.isVisible && status("s2") == .waiting)
+        await open("s2")
+        check("a plan: its card opens the session", find("Open session", in: panel.askPanel) != nil)
+        check("a plan: no Allow, no Deny", find("Allow", in: panel.askPanel) == nil && find("Deny", in: panel.askPanel) == nil)
+        event("PostToolUse", "s2", ["tool_name": "ExitPlanMode", "tool_input": ["plan": "x"]]); await pause(0.4)
+        check("answered there: the card goes", panel.asks.shown == nil && !panel.askPanel.isVisible)
+        // A turn that ends with a question: the Claude app's next-step box, or Claude's own last line
+        event("UserPromptSubmit", "s3", ["prompt": "x"])
+        event("PreToolUse", "s3", ["tool_name": "mcp__ccd_turn__wrap_up", "tool_input": ["recap": "Done.", "ask": "Which logo should Meow use?",
+                                                                                          "actions": [["label": "The paw"], ["label": "The cat"]]]])
+        event("Stop", "s3", ["last_assistant_message": "All done."]); await pause(0.3)
+        check("the turn ended with a question in its box: it needs you", status("s3") == .waiting && !panel.askPanel.isVisible)
+        await open("s3")
+        shot("card-end", panel.askPanel)
+        check("its card shows the question, its answers and Open session", find("Which logo", in: panel.askPanel) != nil
+            && find("Open session", in: panel.askPanel) != nil && panel.asks.card?.kind == .elsewhere("Which logo should Meow use?", options: ["The paw", "The cat"]))
+        event("UserPromptSubmit", "s3", ["prompt": "The paw"]); await pause(0.4)
+        check("answered in Claude: the card goes and it works", !panel.askPanel.isVisible && status("s3") == .thinking)
+        event("Stop", "s3", ["last_assistant_message": "The paw is in."])
+        check("no question at the end: done", status("s3") == .done)
+        event("UserPromptSubmit", "s3", ["prompt": "x"]); event("Stop", "s3", ["last_assistant_message": "Ready.\n\n**Should I send it?**\n"])
+        check("a question as its last line: it needs you", status("s3") == .waiting && store.endQuestions["s3"]?.text == "Should I send it?")
+        event("Notification", "s3", ["notification_type": "idle_prompt"])
+        check("a minute later it still does", status("s3") == .waiting)
+        event("UserPromptSubmit", "s3", ["prompt": "x"]); event("Stop", "s3")
+        func chat(_ status: String) {
+            let body = try! JSONSerialization.data(withJSONObject: ["hook_event_name": "ExternalStatus", "session_id": "web-0a1b2c3d", "source": "Chrome",
+                                                                    "status": status, "title": "Trip to Lisbon", "url": "https://claude.ai/chat/0a1b2c3d"])
+            store.handle(body: body, headers: [:])
+        }
+        chat("thinking"); await pause(0.2); chat("waiting"); await pause(1.2)
+        check("a chat in Chrome asks: nothing opens by itself", !panel.askPanel.isVisible && status("web-0a1b2c3d") == .waiting)
+        await open("web-0a1b2c3d")
+        shot("card-open", panel.askPanel)
+        check("a chat in Chrome: its card opens it", find("Open session", in: panel.askPanel) != nil)
+        await open("web-0a1b2c3d")
+        check("a second click closes it", !panel.askPanel.isVisible)
+        run = ask("Bash", ls, session: "s7"); await pause(0.4)
+        await open("web-0a1b2c3d"); await open("s7")
+        check("a click on another cat: its card instead", panel.asks.shown == "s7" && find("Allow once", in: panel.askPanel) != nil)
+        _ = press("Allow once"); r = await result(run); await pause(0.5)
+        check("answered: no other card opens", r.decision?["behavior"] as? String == "allow" && !panel.askPanel.isVisible && status("web-0a1b2c3d") == .waiting)
+        await open("web-0a1b2c3d"); chat("done"); await pause(0.3)
+        check("the chat was answered: its card goes", !panel.askPanel.isVisible)
+        store.remove("web-0a1b2c3d")
+        await installers()
+
+        // A working cat fills and empties
+        let levels = stride(from: 0.0, to: 3.2, by: 0.1).map(CatArt.level(at:))
+        check("a working cat goes from empty to full and back", levels.min() == 0 && levels.max() == 13 && levels.last! < 3
+            && zip(levels, levels.dropFirst()).allSatisfy { abs($0 - $1) <= 2 }, "\(levels)")
+        for (i, level) in [2, 7, 12].enumerated() {
+            let view = NSHostingView(rootView: Canvas { c, size in CatArt.draw(.working, in: &c, size: size, level: level) }.frame(width: 96, height: 96))
+            view.frame = NSRect(x: 0, y: 0, width: 96, height: 96)
+            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.contentView = view; await pause(0.1); shot("fill-\(i)", w)
+        }
+
+        // Looks
+        event("UserPromptSubmit", "s1", ["prompt": "x"]); event("PermissionRequest", "s6", ["tool_name": "Bash", "tool_input": ["command": "ls"]])
+        await pause(0.8)
+        shot("strip", panel.listPanel)
+        panel.setExpanded(true); await pause(0.8)
+        shot("list", panel.listPanel)
+        check("open list: same height as the strip", panel.listRect.height == empty)
+        check("the arrow opens the rest", press("Show", in: panel.listPanel)); await pause(0.8)
+        shot("list-all", panel.listPanel)
+        check("all seven show", panel.showAll && panel.listRect.height > empty)
+        panel.setExpanded(false); await pause(0.6)
+        check("closed: back to four", !panel.showAll && panel.listRect.height == empty)
+        panel.setExpanded(true); await pause(0.6)
+        let top = panel.listRect.maxY
+        // (The minimize button: left of the grip, in the header.)
+        click(NSPoint(x: panel.listPanel.frame.width - Metrics.shadowRoom - Metrics.margin - 39,
+                      y: panel.listPanel.frame.height - Metrics.shadowRoom - Metrics.margin - 16), in: panel.listPanel)
+        await pause(0.8)
+        check("minimized to one paw, at the same place", panel.style == .button && panel.circleRect.width < 60 && abs(panel.circleRect.maxY - top) < 2, "\(panel.circleRect) \(top)")
+        if let w = NSApp.windows.first(where: { $0.isVisible && $0.frame.width < 90 }) { shot("minimized", w) }
+        run = ask("Bash", ["command": "git status", "description": "See what changed"]); await pause(0.8)
+        check("minimized: no card by itself", !panel.askPanel.isVisible)
+        await open("s1")
+        check("its card shows beside the list", panel.askPanel.isVisible && !panel.askPanel.frame.intersects(panel.listRect) && !panel.askPanel.frame.intersects(panel.circleRect), "\(panel.askPanel.frame)")
+        _ = press("Allow once"); r = await result(run)
+        check("and answers", r.decision?["behavior"] as? String == "allow", r.text)
+        panel.setExpanded(true); await pause(0.6) // (as under the mouse)
+        if let paw = NSApp.windows.first(where: { $0.isVisible && $0.frame.width < 90 }) { click(NSPoint(x: paw.frame.width / 2, y: paw.frame.height / 2), in: paw) }
+        await pause(1)
+        check("a tap on the paw brings the widget back", panel.style == .strip && panel.listPanel.isVisible)
+        check("back to the strip, at the same place", abs(panel.listRect.maxY - top) < 2, "\(panel.listRect.maxY) \(top)")
+    }
+}
+
+let app = NSApplication.shared
+let test = MainActor.assumeIsolated { Test() }
+app.delegate = test
+app.setActivationPolicy(.accessory)
+app.run()

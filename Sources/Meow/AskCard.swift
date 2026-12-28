@@ -1,0 +1,239 @@
+import SwiftUI
+
+/// The card beside the widget with what Claude waits on: a permission, or its multiple-choice questions.
+/// Only a click answers, never a key. To answer in words, open the session.
+struct AskCard: View {
+    static let width: CGFloat = 440
+
+    let ask: PendingAsk
+    let session: String
+    /// Where it runs ("Codex", "Claude app"), for one Meow cannot answer.
+    var place = ""
+    /// How many more this session waits for.
+    let more: Int
+    let center: AskCenter
+    let openClaude: () -> Void
+
+    @State private var step = 0
+    @State private var picked: [Int: Set<String>] = [:]
+    /// A card that comes up under a click meant for something else does not take that click.
+    @State private var armed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            header
+            if !ask.said.isEmpty { box("What Claude said just before", ask.said, lines: 4) }
+            switch ask.kind {
+            case .permission(_, let byClaude, let detail, let verdict): permission(byClaude, detail, verdict)
+            case .questions(let questions): question(questions[min(step, questions.count - 1)], of: questions)
+            case .elsewhere(_, let options): elsewhere(options)
+            }
+        }
+        .padding(20)
+        .frame(width: Self.width)
+        .fixedSize(horizontal: false, vertical: true)
+        .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(Theme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Theme.ring, lineWidth: 1))
+        .environment(\.colorScheme, .dark)
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { armed = true } }
+    }
+
+    private var headline: String {
+        switch ask.kind {
+        case .permission(let title, _, _, _), .elsewhere(let title, _): return title
+        case .questions(let questions): return questions[min(step, questions.count - 1)].text
+        }
+    }
+
+    private var line: String {
+        if case .elsewhere = ask.kind { return place.isEmpty ? session : "\(session) · \(place)" }
+        guard case .questions(let questions) = ask.kind else { return "\(session) wants to" }
+        return "\(session) has a question" + (questions.count > 1 ? " (\(step + 1) of \(questions.count))" : "")
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 14) {
+            CatView(mood: .asks).frame(width: 56, height: 56)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(line).font(.system(size: 12, weight: .medium)).foregroundColor(Color(hex: 0xCDBFFF)).lineLimit(1)
+                Text(headline).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
+                    .fixedSize(horizontal: false, vertical: true)
+                if more > 0 {
+                    Text("\(more) more waiting").font(.system(size: 11)).foregroundColor(Theme.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Button { center.close() } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold)).foregroundColor(Theme.secondary)
+                    .frame(width: 24, height: 24).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .help("Close: it goes on waiting")
+            .accessibilityLabel("Close")
+        }
+    }
+
+    // MARK: A permission
+
+    @ViewBuilder private func permission(_ byClaude: Bool, _ detail: String, _ verdict: AskVerdict) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            caption("Exactly what will run")
+            ScrollView {
+                Text(detail).font(.system(size: 12, design: .monospaced)).foregroundColor(Theme.chipText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(12)
+            }
+            .frame(height: Self.detailHeight(detail))
+            .background(plate)
+            if byClaude { caption("The title above was written by Claude") }
+        }
+        if case .openClaude(let why) = verdict {
+            Text(why).font(.system(size: 13)).foregroundColor(Color(hex: 0xFFB4B4)).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 8) {
+            if verdict == .canAllow {
+                CardButton("Allow once", .main) { center.allow(ask) }.disabled(!armed)
+                CardButton("Deny", .plain) { center.deny(ask) }.disabled(!armed)
+                CardButton("Open session", .plain, action: openClaude)
+            } else {
+                CardButton("Open session", .main, action: openClaude)
+                CardButton("Deny", .plain) { center.deny(ask) }.disabled(!armed)
+            }
+        }
+    }
+
+    /// The box fits its text, up to nine lines; past that it scrolls.
+    static func detailHeight(_ text: String) -> CGFloat {
+        let columns = 50
+        let lines = text.components(separatedBy: "\n").reduce(0) { $0 + max(1, ($1.count + columns - 1) / columns) }
+        return CGFloat(min(lines, 9)) * 15 + 26
+    }
+
+    // MARK: Only to open
+
+    @ViewBuilder private func elsewhere(_ options: [String]) -> some View {
+        if !options.isEmpty {
+            box("The answers it offers", options.map { "\u{2022} " + $0 }.joined(separator: "\n"), lines: 6)
+        }
+        Text("Meow can't answer this one. Open the session to answer it there.")
+            .font(.system(size: 13)).foregroundColor(Theme.chipText).fixedSize(horizontal: false, vertical: true)
+        CardButton("Open session", .main, action: openClaude)
+    }
+
+    // MARK: Questions
+
+    @ViewBuilder private func question(_ q: AskQuestion, of all: [AskQuestion]) -> some View {
+        VStack(spacing: 8) {
+            ForEach(q.options, id: \.label) { option in
+                let on = picked[step]?.contains(option.label) == true
+                Button { pick(option.label, in: q) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(option.label).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                        if !option.note.isEmpty {
+                            Text(option.note).font(.system(size: 12)).foregroundColor(Theme.secondary)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14).padding(.vertical, 9)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: on ? 0x3B2F75 : 0x262133)))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(on ? Theme.violetLight : .clear, lineWidth: 1.5))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        if q.multiple { caption("You can pick more than one") }
+        HStack(spacing: 8) {
+            CardButton(step + 1 < all.count ? "Next" : "Send", .main) { next(all) }.disabled(!armed || answer(q, step).isEmpty)
+            if step > 0 { CardButton("Back", .plain) { step -= 1 } }
+            CardButton("Open session", .plain, action: openClaude)
+        }
+    }
+
+    private func pick(_ label: String, in q: AskQuestion) {
+        var now = picked[step] ?? []
+        if now.contains(label) { now.remove(label) } else { now = q.multiple ? now.union([label]) : [label] }
+        picked[step] = now
+    }
+
+    private func answer(_ q: AskQuestion, _ step: Int) -> String {
+        q.options.map(\.label).filter { picked[step]?.contains($0) == true }.joined(separator: ", ")
+    }
+
+    private func next(_ all: [AskQuestion]) {
+        guard armed, !answer(all[step], step).isEmpty else { return }
+        if step + 1 < all.count { step += 1; return }
+        center.answer(ask, Dictionary(uniqueKeysWithValues: all.enumerated().map { ($1.text, answer($1, $0)) }))
+    }
+
+    // MARK: Pieces
+
+    private var plate: some View { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color(hex: 0x262133)) }
+
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.system(size: 11, weight: .medium)).foregroundColor(Theme.secondary)
+    }
+
+    private func box(_ title: String, _ text: String, lines: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            caption(title)
+            Text(text).font(.system(size: 13)).foregroundColor(Theme.chipText).lineLimit(lines)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+        .background(plate)
+    }
+}
+
+private struct CardButton: View {
+    enum Look { case main, plain }
+    let title: String
+    let look: Look
+    let action: () -> Void
+    @Environment(\.isEnabled) private var enabled
+
+    init(_ title: String, _ look: Look, action: @escaping () -> Void) {
+        self.title = title
+        self.look = look
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                .padding(.horizontal, 16).frame(height: 36)
+                .background(Capsule().fill(look == .main ? Theme.violetFill : Color(hex: 0x353045)))
+                .opacity(enabled ? 1 : 0.45)
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The card's window content: the oldest ask, or nothing. It reports its size, and the window follows.
+struct AskWindowView: View {
+    @ObservedObject var center: AskCenter
+    @ObservedObject var store: SessionStore
+    let open: (PendingAsk) -> Void
+    let sized: (CGSize) -> Void
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+            if let ask = center.card {
+                let session = store.sessions.first { $0.id == ask.sessionID }
+                AskCard(ask: ask, session: session?.shownTitle ?? "A session", place: session?.sourceLabel ?? "",
+                        more: center.asks.filter { $0.sessionID == ask.sessionID }.count - 1, center: center, openClaude: { open(ask) })
+                    .id(ask.id)
+                    .background(GeometryReader { geo in
+                        Color.clear.onAppear { sized(geo.size) }.onChange(of: geo.size) { sized($0) }
+                    })
+            }
+        }
+    }
+}

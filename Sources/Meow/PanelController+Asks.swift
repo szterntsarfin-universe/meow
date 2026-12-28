@@ -1,0 +1,59 @@
+import AppKit
+import Combine
+import SwiftUI
+
+/// The window of the card that answers Claude, beside the widget.
+extension PanelController {
+    func setUpAsks() {
+        let host = HoverHostingView(rootView: AskWindowView(center: asks, store: store, open: { [weak self] ask in
+            guard let self else { return }
+            let session = self.store.sessions.first { $0.id == ask.sessionID }
+            self.asks.close()
+            if let session { self.store.jump(to: session) }
+        }, sized: { [weak self] size in
+            DispatchQueue.main.async {
+                self?.askSize = size
+                self?.placeAsk()
+            }
+        }))
+        host.sizingOptions = []
+        askPanel.contentView = host
+        askWatch = asks.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.placeAsk() }
+        askFollow = store.$sessions.receive(on: DispatchQueue.main).sink { [weak self] in self?.asks.follow($0) }
+    }
+
+    /// A click on a session (or Return): one that needs the user opens its card, any other opens itself.
+    func go(to session: Session) {
+        guard session.status == .waiting else {
+            asks.close()
+            return store.jump(to: session)
+        }
+        asks.show(session, store.endQuestions[session.id])
+        if asks.shown != nil { setExpanded(true) } // (the list stays open beside its card)
+    }
+
+    /// Beside the strip (or the open list), level with the session's cat; beside the cat when minimized.
+    func placeAsk() {
+        guard let ask = asks.card, widgetShown, let visible = currentScreen?.visibleFrame else {
+            guard askPanel.isVisible else { return }
+            askPanel.orderOut(nil)
+            askOutside.map(NSEvent.removeMonitor)
+            askOutside = nil
+            return hoverChanged() // (the list may close now)
+        }
+        // A click in another app closes the card, as it closes a menu.
+        // (Not in the tests: whoever uses the Mac meanwhile would close the test's cards.)
+        if askOutside == nil, !Config.isolated {
+            askOutside = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.asks.close() }
+        }
+        let size = askSize.height > 1 ? askSize : CGSize(width: AskCard.width, height: 300)
+        let beside = expanded ? listRect.union(style == .button ? circleRect : listRect) : circleRect
+        let left = beside.midX > visible.midX
+        let level = style == .strip ? listRect.maxY - (stripSlot(of: ask.sessionID) ?? Metrics.markSlot) + 28 : circleRect.maxY
+        let x = left ? beside.minX - Metrics.gap - size.width : beside.maxX + Metrics.gap
+        let y = min(max(level - size.height, visible.minY + Metrics.edge), visible.maxY - Metrics.edge - size.height)
+        let frame = NSRect(x: x.rounded(), y: y.rounded(), width: size.width, height: size.height.rounded(.up))
+        if askPanel.frame != frame { askPanel.setFrame(frame, display: true) }
+        if !askPanel.isVisible { askPanel.orderFrontRegardless() }
+    }
+}
