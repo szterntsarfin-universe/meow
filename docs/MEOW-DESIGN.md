@@ -10,7 +10,9 @@
 
 **Opening a card:** only a click on a cat that waits. Nothing opens by itself, and there are no pop-up notices.
 
-**Not only Claude Code:** Codex, ChatGPT, Cowork, Claude chats and claude.ai in Chrome are followed too. Meow does not answer those, a plan, or a question at the end of a turn (Claude's last line, or the Claude app's next-step box): the card only opens the session.
+**Not only Claude Code:** Codex, ChatGPT, Cowork, Claude chats and claude.ai in Chrome are followed too. Meow does not answer those, a plan, or a question that is only Claude's last line: the card opens the session.
+
+**A question in the Claude app's next-step box** can be answered from the card once macOS allows it (`OneTap.swift`): Meow opens the session, checks that the window shows the same session, question and every answer, and presses that button once. If anything differs it presses nothing. The app's own buttons (Commit and such) are never pressed.
 
 **Safety rules**
 - Allow is offered only for calls on a short list of known, harmless ones (`AskRules.swift`). Everything else says Open session.

@@ -6,7 +6,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen: Claude Cod
 
 - **Gray cat:** leave it alone. Pink rises and falls in one that is working; an all-gray one is done and seen. **All-pink cat:** your turn. Purple ? needs you, green check is ready, red ! hit an error.
 - **Four sessions show**, with an arrow for the rest, so the strip keeps its size. Minimize it to one paw with the number of sessions waiting for you. Tap the paw to bring the strip back.
-- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers, and takes you to Claude to answer. Click any other cat to go to its session.
+- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers. In the Claude app you can answer from the card too, once you allow it (see below); else it takes you to Claude. Click any other cat to go to its session.
 
 ![The cards](docs/images/cards.png)
 
@@ -30,7 +30,7 @@ The optional parts are in **Set Up Meow...**, in the menu bar. Only Claude Code 
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
 - What Meow reads stays on your Mac, and it uses no Claude tokens. The Chrome extension asks claude.ai, as the page itself does, for your account's email and the titles of your recent chats, and gives them only to Meow.
-- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to see the state of Claude's windows and bring the right one forward. Leave it off if you do not need chats.
+- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to see the state of Claude's windows, to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither chats nor these answers. Installing Meow again turns it off.
 
 ## Install
 
