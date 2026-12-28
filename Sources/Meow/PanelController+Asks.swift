@@ -34,9 +34,17 @@ extension PanelController {
         askFollow = store.$sessions.receive(on: DispatchQueue.main).sink { [weak self] in self?.asks.follow($0) }
     }
 
-    /// A click on a session (or Return): one that needs the user opens its card, any other opens itself.
+    /// A click on a session (or Return): one that needs the user opens its card, a finished one its last message, any
+    /// other opens itself.
     func go(to session: Session) {
         guard session.status == .waiting else {
+            let mood = CatMood(status: session.status, unseen: session.unseen, failed: session.failed)
+            if mood == .seen || mood == .ready {
+                guard asks.shown != session.id else { return asks.close() }
+                asks.showLast(session, store.lastMessage(of: session))
+                store.markSeen(session.id)
+                return setExpanded(true)
+            }
             asks.close()
             return store.jump(to: session)
         }

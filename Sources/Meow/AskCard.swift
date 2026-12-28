@@ -31,6 +31,7 @@ struct AskCard: View {
             case .permission(_, let byClaude, let detail, let verdict): permission(byClaude, detail, verdict)
             case .questions(let questions): question(questions[min(step, questions.count - 1)], of: questions)
             case .elsewhere(let question, let inClaude): elsewhere(question, inClaude)
+            case .last(let text): last(text)
             }
         }
         .padding(20)
@@ -45,20 +46,26 @@ struct AskCard: View {
     private var headline: String {
         switch ask.kind {
         case .permission(let title, _, _, _): return title
-        case .elsewhere: return "" // (it comes after what was done)
+        case .elsewhere, .last: return "" // (it comes after what was done)
         case .questions(let questions): return questions[min(step, questions.count - 1)].text
         }
     }
 
     private var line: String {
+        if case .last = ask.kind { return place.isEmpty ? session : "\(session) · \(place)" }
         if case .elsewhere = ask.kind { return place.isEmpty ? session : "\(session) · \(place)" }
         guard case .questions(let questions) = ask.kind else { return "\(session) wants to" }
         return "\(session) has a question" + (questions.count > 1 ? " (\(step + 1) of \(questions.count))" : "")
     }
 
+    private var finished: Bool {
+        if case .last = ask.kind { return true }
+        return false
+    }
+
     private var header: some View {
         HStack(alignment: headline.isEmpty ? .center : .top, spacing: headline.isEmpty ? 10 : 14) {
-            CatView(mood: .asks).frame(width: headline.isEmpty ? 40 : 56, height: headline.isEmpty ? 40 : 56)
+            CatView(mood: finished ? .seen : .asks).frame(width: headline.isEmpty ? 40 : 56, height: headline.isEmpty ? 40 : 56)
             VStack(alignment: .leading, spacing: 4) {
                 Text(line).font(.system(size: 12, weight: .medium)).foregroundColor(Color(hex: 0xCDBFFF)).lineLimit(1)
                 if !headline.isEmpty {
@@ -75,7 +82,7 @@ struct AskCard: View {
                     .frame(width: 24, height: 24).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Close: it goes on waiting")
+            .help(finished ? "Close" : "Close: it goes on waiting")
             .accessibilityLabel("Close")
         }
     }
@@ -141,6 +148,36 @@ struct AskCard: View {
             }
             CardButton(inClaude ? "Answer in Claude" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
             if oneTap == .off, !q.answers.isEmpty { link("Answer from here: allow it in System Settings", OneTap.requestPermission) }
+        }
+    }
+
+    // MARK: A finished session
+
+    /// Its last message, or, when Meow cannot see it, where to read it.
+    @ViewBuilder private func last(_ text: String?) -> some View {
+        let app = place.isEmpty ? "its app" : place
+        let chatGPT = ask.sessionID.hasPrefix(ChatGPTWatcher.idPrefix)
+        if let text {
+            let shown = LastMessage.shown(text)
+            VStack(alignment: .leading, spacing: 6) {
+                caption("Last message")
+                ScrollView {
+                    Text(shown).font(.system(size: 13)).foregroundColor(Theme.chipText).lineSpacing(3)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(12)
+                }
+                .frame(height: LastMessage.height(shown, width: Self.width - 64) + 24)
+                .background(plate)
+            }
+        } else {
+            Text(chatGPT ? "Meow can't see messages in \(app). Open \(app) to read it." : "Meow can't see this message. Open the session to read it.")
+                .font(.system(size: 14)).foregroundColor(Theme.chipText).fixedSize(horizontal: false, vertical: true)
+        }
+        HStack(spacing: 8) {
+            CardButton(chatGPT ? "Open \(app)" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
+            CardButton("Close", .plain) { center.close() }
         }
     }
 

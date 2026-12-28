@@ -6,7 +6,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen. It works w
 
 - **Gray cat:** leave it alone. Pink rises and falls in one that is working; an all-gray one is done and seen. **All-pink cat:** your turn. Purple ? needs you, green check is ready, red ! hit an error.
 - **Four sessions show**, with an arrow for the rest, so the strip keeps its size. Minimize it to one paw with the number of sessions waiting for you. Tap the paw to bring the strip back. The × hides Meow. To bring it back, press ⌘ Space, type Meow and press Return, or tell Claude Code "open Meow".
-- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers. In the Claude app you can answer from the card too, once you allow it (see below); else it takes you to Claude. Click any other cat to go to its session.
+- **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers. In the Claude app you can answer from the card too, once you allow it (see below); else it takes you to Claude. Click a finished cat (gray, or pink with a check) to read Claude's last message, then open the session or close the card. Click a working cat, or one with an error, to go to its session.
 
 ![The cards](docs/images/cards.png)
 
@@ -15,7 +15,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen. It works w
 | | What its cat shows | What you can do from it |
 |---|---|---|
 | Claude Code, in the Claude app | Working, needs you, ready, error | Allow, Deny, pick an answer, or open the session |
-| Chats in the Claude app | Working, ready, or needs you when the reply ends with a question | See the question, open the chat |
+| Chats in the Claude app | Working, ready, or needs you when the reply ends with a question | See the question or the last message, open the chat |
 | ChatGPT app, regular chats | Ready, when a reply arrives | Open ChatGPT |
 | Dot, ChatGPT's agent | Working, and ready when it replies or reacts | Open ChatGPT |
 
@@ -26,6 +26,7 @@ These are the ones tested in real use, on one Mac.
 - It does not answer Claude chats, ChatGPT or Dot from the cat. You reply in the app.
 - It follows a Claude chat only while it is open in a Claude window, and only once you turn on the Accessibility switch (see below).
 - It does not show that a regular ChatGPT chat is working, only that a reply came.
+- It cannot see the messages in ChatGPT or Dot: their cards only open the app.
 - It has no place to type. To write a reply, open the session.
 - It does not start by itself when you turn on your Mac, and it does not update itself: to get a new version, download and install again.
 

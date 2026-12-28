@@ -80,6 +80,23 @@ func chatQuestions() {
     check("chat: answered, the question is gone", now() == .thinking && store.endQuestions[id] == nil)
 }
 
+/// A finished session's last message, from a chat's page and from a transcript.
+func lastMessages() {
+    typealias P = DesktopWatcher.Piece
+    let row = ["Copy", "Read aloud", "Retry"].map { P(text: $0, parent: 9, button: true) }
+    let page = [P(text: "my own words", parent: 1), P(text: "Thought process", parent: 2, button: true), P(text: "First ", parent: 3), P(text: "part.", parent: 3),
+                P(text: "Copy", parent: 4, button: true), P(text: "code", parent: 5), P(text: "The end.", parent: 6)] + row
+    check("last message: a chat's reply, code and all, without the user's words", DesktopWatcher.lastReply(in: page) == "First part.\ncode\nThe end.",
+          DesktopWatcher.lastReply(in: page) ?? "nil")
+    let lines = [#"{"type":"assistant","message":{"content":[{"type":"text","text":"Older"}]}}"#,
+                 #"{"type":"assistant","message":{"content":[{"type":"text","text":"**All done.**"}]}}"#,
+                 #"{"type":"assistant","isSidechain":true,"message":{"content":[{"type":"text","text":"A helper's"}]}}"#,
+                 #"{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash"}]}}"#]
+    check("last message: from the transcript", LastMessage.last(in: Data(lines.joined(separator: "\n").utf8)) == "**All done.**")
+    let shown = LastMessage.shown("## Title\n- [a file](x/y.md) is **new**")
+    check("last message: plain words, no links to click", String(shown.characters) == "Title\n•  a file is new" && shown.runs.allSatisfy { $0.link == nil }, String(shown.characters))
+}
+
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.
 func dotLog() {
     let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
@@ -194,7 +211,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }
@@ -523,6 +540,31 @@ func rules() {
         check("the chat was answered: its card goes", !panel.askPanel.isVisible)
         store.remove("web-0a1b2c3d")
         await installers()
+
+        // A finished session: its last message
+        let long = (1...30).map { "Line \($0) of the report, with a few more words so that it is a line." }.joined(separator: "\n")
+        event("UserPromptSubmit", "s3", ["prompt": "x"]); event("Stop", "s3", ["last_assistant_message": "The **report** is done.\n\n- Two figures were missing\n- I marked them"]); await pause(0.4)
+        check("finished: nothing opens by itself", !panel.askPanel.isVisible && status("s3") == .done)
+        await open("s3"); shot("last", panel.askPanel)
+        check("finished: a click shows its last message", panel.asks.shown == "s3" && find("The report is done", in: panel.askPanel) != nil && find("Open session", in: panel.askPanel) != nil)
+        check("finished: looking at it is seeing it", store.sessions.first { $0.id == "s3" }?.unseen == false)
+        await open("s3")
+        check("finished: a second click closes it", !panel.askPanel.isVisible)
+        await open("s3")
+        check("finished and seen: it still opens", panel.asks.shown == "s3")
+        _ = press("Close"); await pause(0.3)
+        check("finished: Close closes it", !panel.askPanel.isVisible)
+        await open("s3"); event("UserPromptSubmit", "s3", ["prompt": "more"]); await pause(0.4)
+        check("finished: it works again, the card goes", !panel.askPanel.isVisible)
+        event("Stop", "s3", ["last_assistant_message": long]); await pause(0.3); await open("s3"); shot("last-long", panel.askPanel)
+        check("finished: a long message scrolls, the card keeps its size", panel.askPanel.frame.height < 460, "\(panel.askPanel.frame.height)")
+        await open("s3")
+        var dot = Session(id: "chatgpt-dot-test", title: "Dot", cwd: "", appBundle: ChatGPTWatcher.bundleID, termProgram: "", status: .done, since: Date(), lastUpdate: Date())
+        dot.sourceOverride = "ChatGPT"
+        store.sessions.append(dot); await pause(0.3)
+        await open("chatgpt-dot-test"); shot("last-chatgpt", panel.askPanel)
+        check("chatgpt: the card says to read it there", find("Meow can", in: panel.askPanel) != nil && find("Open ChatGPT", in: panel.askPanel) != nil)
+        panel.asks.close(); store.sessions.removeAll { $0.id == "chatgpt-dot-test" }; await pause(0.4)
 
         // A working cat fills and empties
         let levels = stride(from: 0.0, to: 3.2, by: 0.1).map(CatArt.level(at:))

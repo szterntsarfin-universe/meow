@@ -83,6 +83,7 @@ extension SessionStore {
             }
             clearLive(id) // (a new turn: what the last one did or asked is over)
             endQuestions[id] = nil
+            lastMessages[id] = nil
             history.rescanSoon()
         case "PreToolUse", "PostToolUse", "PostToolUseFailure":
             toolEvent(event, p, id: id, headers: headers, now: now)
@@ -138,6 +139,7 @@ extension SessionStore {
             // A turn that ended with a question waits for the user, like any other question.
             let question = endQuestions[id] ?? EndQuestion.ending(p.lastAssistantMessage)
             endQuestions[id] = question
+            if let said = p.lastAssistantMessage, !said.isEmpty { lastMessages[id] = said }
             update(id, payload: p, headers: headers, now: now) { s in
                 s.status = question == nil ? .done : .waiting
                 s.failed = false
@@ -162,6 +164,7 @@ extension SessionStore {
             // comes back only if it is resumed.
             liveBook.reset(id)
             endQuestions[id] = nil
+            lastMessages[id] = nil
             ended(id, at: now)
         case "ExternalClosed":
             // The last Chrome tab showing a claude.ai chat was closed: the same as above, for a chat.

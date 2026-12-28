@@ -17,6 +17,8 @@ struct PendingAsk: Identifiable, Equatable {
         /// Waits for something Meow cannot answer (a chat, Cowork, Codex, a plan): it only opens the session.
         /// `inClaude`: a question Claude ended its turn with.
         case elsewhere(EndQuestion, inClaude: Bool)
+        /// A finished session: the last thing it wrote, or nil when Meow cannot see it.
+        case last(String?)
     }
     let id: UUID
     let sessionID: String
@@ -57,15 +59,24 @@ final class AskCenter: ObservableObject {
         shown = s.id
     }
 
+    /// The user clicked a finished session: its last message.
+    func showLast(_ s: Session, _ text: String?) {
+        opener = PendingAsk(id: UUID(), sessionID: s.id, kind: .last(text), said: "", input: Data(), tool: "")
+        shown = s.id
+    }
+
     /// The card goes; what it asked still waits, here and in Claude.
     func close() {
         opener = nil
         if shown != nil { shown = nil }
     }
 
-    /// The sessions changed: the open card goes with a session that no longer waits.
+    /// The sessions changed: the open card goes with a session that no longer waits (or, finished, that works again).
     func follow(_ sessions: [Session]) {
-        guard let shown, !waits(shown), sessions.first(where: { $0.id == shown })?.status != .waiting else { return }
+        guard let shown, !waits(shown) else { return }
+        var wanted = SessionStatus.waiting
+        if case .last = opener?.kind { wanted = .done }
+        guard sessions.first(where: { $0.id == shown })?.status != wanted else { return }
         close()
     }
 

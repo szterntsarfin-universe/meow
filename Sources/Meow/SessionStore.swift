@@ -125,6 +125,8 @@ final class SessionStore: ObservableObject {
     var onNotice: ((Session, String) -> Void)?
     /// The question each finished turn ended with, until the user answers it or opens the session. In memory only.
     var endQuestions: [String: EndQuestion] = [:]
+    /// The last thing Claude wrote in a session. In memory only (see `LastMessage`).
+    var lastMessages: [String: String] = [:]
 
     /// A tap on the card did not get through: the session goes on waiting, and its card says so.
     func missed(_ id: String, _ question: EndQuestion) {
@@ -759,7 +761,7 @@ final class SessionStore: ObservableObject {
     /// Status from a watcher inside this app (the Claude desktop app watcher).
     /// `seen`: that window is in front, so the user is looking at the session.
     func applyExternal(id: String, status: SessionStatus, title: String, url: String, source: String,
-                       dataDir: String = "", account: String? = nil, seen: Bool = false, question: EndQuestion? = nil) {
+                       dataDir: String = "", account: String? = nil, seen: Bool = false, question: EndQuestion? = nil, said: String? = nil) {
         // A Code session in the desktop app is usually listed already, from its hooks or from the app's own
         // records on disk. Then the window only adds what it knows (how to bring it forward), not a second row.
         let prefix = id.hasPrefix("desktop-cowork-") ? "desktop-cowork-" : "desktop-code-"
@@ -787,6 +789,7 @@ final class SessionStore: ObservableObject {
                 list[i] = s
                 Self.dropWindowTwins(&list)
                 if !s.hooked { endQuestions[s.id] = question }
+                if let said { lastMessages[s.id] = said }
                 let result = sorted(list)
                 if result != sessions { sessions = result }
                 if stopped, heardFrom.contains(s.id) { onNotice?(s, s.status.label) }
@@ -800,6 +803,7 @@ final class SessionStore: ObservableObject {
         var p = HookPayload()
         p.sessionId = id
         endQuestions[id] = question
+        if let said { lastMessages[id] = said }
         upsert(id, payload: p, headers: [:], now: Date(), hooked: false, seen: seen) { s in
             s.status = status
             Self.setExternalTitle(&s, title)

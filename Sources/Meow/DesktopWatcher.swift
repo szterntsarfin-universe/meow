@@ -362,6 +362,8 @@ final class DesktopWatcher {
         let links: [String]
         /// The question a chat's or Cowork task's last reply ends with.
         let question: String?
+        /// That reply.
+        let said: String?
         /// The page's last pieces without their words, for the log of a trial.
         let outline: String
         /// It is its app's focused window.
@@ -513,6 +515,7 @@ final class DesktopWatcher {
         let rawTitle = string(web, kAXTitleAttribute) ?? string(window, kAXTitleAttribute) ?? ""
         return Reading(pid: pid, window: window, url: url(web), title: rawTitle, stop: stop, approval: approval,
                        links: links, question: stop ? nil : Self.question(endingReplyIn: pieces),
+                       said: stop ? nil : Self.lastReply(in: pieces),
                        outline: Self.outline(pieces), focused: focused)
     }
 
@@ -532,18 +535,47 @@ final class DesktopWatcher {
     /// The question the last reply on a chat's page ends with. A reply is followed by its own row of buttons
     /// (Copy, thumbs up and down, Retry): what stands right before the last such row is the reply's last line.
     static func question(endingReplyIn pieces: [Piece]) -> String? {
-        let row = #"^(copy( message| response)?|retry|regenerate|good response|bad response|give (positive|negative) feedback)$"#
-        guard var at = pieces.lastIndex(where: {
-            $0.button && $0.text.range(of: row, options: [.regularExpression, .caseInsensitive]) != nil
-        }) else { return nil }
-        while at >= 0, pieces[at].button { at -= 1 }
-        guard at >= 0 else { return nil }
+        guard var at = replyEnd(in: pieces) else { return nil }
         var line = pieces[at].text
         while at > 0, !pieces[at - 1].button, pieces[at - 1].parent == pieces[at].parent {
             at -= 1
             line = pieces[at].text + line
         }
         return EndQuestion.ending(line)?.text
+    }
+
+    /// Where the last reply's words end: right before its row of buttons.
+    private static func replyEnd(in pieces: [Piece]) -> Int? {
+        let row = #"^(copy( message| response)?|retry|regenerate|good response|bad response|give (positive|negative) feedback)$"#
+        guard var at = pieces.lastIndex(where: {
+            $0.button && $0.text.range(of: row, options: [.regularExpression, .caseInsensitive]) != nil
+        }) else { return nil }
+        while at >= 0, pieces[at].button { at -= 1 }
+        return at >= 0 ? at : nil
+    }
+
+    /// The last reply's words, a paragraph a line: back to the button before it (what the message above it, or its
+    /// "thinking", ends with). A lone Copy is a code block's, inside the reply.
+    static func lastReply(in pieces: [Piece]) -> String? {
+        guard let end = replyEnd(in: pieces) else { return nil }
+        var out: [String] = [], parent: Int?
+        var at = end
+        while at >= 0 {
+            let piece = pieces[at]
+            if piece.button {
+                let alone = at > 0 && !pieces[at - 1].button && !pieces[at + 1].button
+                guard alone, piece.text.caseInsensitiveCompare("copy") == .orderedSame else { break }
+                parent = nil
+            } else if parent == piece.parent, !out.isEmpty {
+                out[out.count - 1] = piece.text + out[out.count - 1]
+            } else {
+                out.append(piece.text)
+                parent = piece.parent
+            }
+            at -= 1
+        }
+        let text = out.reversed().joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
     }
 
     /// The end of a page as kinds and lengths only (a short button's label is kept).
@@ -578,7 +610,7 @@ final class DesktopWatcher {
         let status: SessionStatus = approval || r.question != nil ? .waiting : (stop ? .thinking : .done)
         // The user is looking at this session when its window is the front one of the front app.
         let seen = NSWorkspace.shared.frontmostApplication?.processIdentifier == pid && r.focused
-        let key = "\(status)|\(title)|\(seen)|\(r.question ?? "")"
+        let key = "\(status)|\(title)|\(seen)|\(r.question ?? "")|\(r.said?.hashValue ?? 0)"
         // (Nothing new in the window, but its session was marked unseen after the last look, by its hook: the
         // user is looking at it, so the mark has to go.)
         guard lastKeys[chatID] != key || (seen && store?.isUnseen(desktopID: "desktop-\(chatID)") == true) else { return status }
@@ -592,7 +624,8 @@ final class DesktopWatcher {
             dataDir: attached[pid]?.dataDir ?? "",
             account: accountOfCopy[pid],
             seen: seen,
-            question: r.question.map { EndQuestion(text: $0) }
+            question: r.question.map { EndQuestion(text: $0) },
+            said: r.said
         )
         return status
     }
