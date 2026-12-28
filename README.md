@@ -16,7 +16,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen: Claude Cod
 |---|---|---|---|
 | Claude Code (terminal, editors, Claude app) | Yes | Allow, Deny, pick an answer, or open the session | Added by the installer |
 | Codex | Yes | Open session | Type `/hooks` once in Codex to approve the hook |
-| ChatGPT app | Yes, working or done | | None |
+| ChatGPT app | Yes, working or done; also Dot, its agent | | None |
 | Cowork | Yes | Open session, when the Claude app is watched | Optional: Accessibility switch |
 | Chats in the Claude app | Yes, when the Claude app is watched | Open session | Optional: Accessibility switch |
 | claude.ai in Chrome | Yes | Open session | Optional: Chrome extension |

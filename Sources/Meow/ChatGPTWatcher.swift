@@ -5,6 +5,7 @@ import SQLite3
 /// Follows ChatGPT (the desktop app, and Codex sessions on this Mac) by reading the app's own local records:
 /// - ~/.codex/sqlite/codex.db: the list of chats (title, last activity)
 /// - the app's log: which of them are being answered right now (see ChatGPTLog)
+/// - the same log: the conversation with Dot, the app's agent, which is in no list (see DotLog)
 /// - ~/.codex/sessions: one file per local Codex session, with "task started" / "task complete" lines
 /// Strictly read-only, and it needs no permission. These are internal files of the app, so an update to
 /// ChatGPT can change them; then ChatGPT rows just stop appearing.
@@ -28,7 +29,7 @@ final class ChatGPTWatcher {
     }
 
     private let queue = DispatchQueue(label: "Meow.ChatGPTWatcher", qos: .utility)
-    private let codexHome = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+    private let codexHome = URL(fileURLWithPath: Config.home).appendingPathComponent(".codex")
     /// How far back the app's chats are listed (`SessionStore.reach`). Main thread; read at each look.
     var maxAge: TimeInterval
     /// The last turn of each Codex session file, by path, as read at the file's modification date. Only on
@@ -40,6 +41,10 @@ final class ChatGPTWatcher {
     private var busy = false
     private var again = false
     private let log = ChatGPTLog()
+    private let dot = DotLog()
+    private var glance: Timer?
+    /// The sizes of the files the app keeps open, as last seen.
+    private var sizes: [String: Int] = [:]
 
     init(maxAge: TimeInterval, onUpdate: @escaping ([Item]) -> Void) {
         self.maxAge = maxAge
@@ -57,6 +62,10 @@ final class ChatGPTWatcher {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self?.poll() }
             }
         }
+        // The app keeps its log and its list open as it writes, and the system tells of such a change only late:
+        // while it runs, their sizes are looked at every few seconds.
+        glance = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in self?.lookAtSizes() }
+        glance?.tolerance = 1
         // For what no file says: a turn that went quiet ended, and a chat ages past 24 hours.
         backstop = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in self?.poll() }
         poll()
@@ -68,6 +77,20 @@ final class ChatGPTWatcher {
          ChatGPTLog.root.path]
     }
 
+    private func lookAtSizes() {
+        guard !NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).isEmpty else { return }
+        var now: [String: Int] = [:]
+        for file in ChatGPTLog.today() + [codexHome.appendingPathComponent("sqlite/codex.db-wal")] {
+            guard let info = try? FileManager.default.attributesOfItem(atPath: file.path) else { continue }
+            // (The list's file is written over from its start: its date tells, not its size.)
+            now[file.path] = file.pathExtension == "log" ? (info[.size] as? Int) ?? 0
+                : Int((info[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)
+        }
+        guard now != sizes else { return }
+        sizes = now
+        poll()
+    }
+
     /// Reads again now (the reach changed).
     func lookAgain() { poll() }
 
@@ -76,10 +99,11 @@ final class ChatGPTWatcher {
         folders.watch(watched) // (a folder made since the last look)
         guard !busy else { again = true; return }
         busy = true
-        let pid = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first?.processIdentifier
+        let app = NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID).first
+        let pid = app?.processIdentifier, launched = app?.launchDate ?? .distantPast
         let maxAge = maxAge // (read here, on the main thread)
         queue.async { [weak self] in
-            let items = self?.read(pid: pid, maxAge: maxAge)
+            let items = self?.read(pid: pid, launched: launched, maxAge: maxAge)
             DispatchQueue.main.async {
                 guard let self else { return }
                 // nil = the database was busy or unreadable this time: keep what is shown.
@@ -102,12 +126,12 @@ final class ChatGPTWatcher {
 
     private struct Chat { var title = ""; var date = Date.distantPast }
 
-    private func read(pid: pid_t?, maxAge: TimeInterval) -> [Item]? {
+    private func read(pid: pid_t?, launched: Date, maxAge: TimeInterval) -> [Item]? {
         let cutoff = Date().addingTimeInterval(-maxAge)
         let dbPath = codexHome.appendingPathComponent("sqlite/codex.db").path
         var chats: [String: Chat] = [:]
         var local: [String: Chat] = [:]
-        let active = pid.map { log.runningChats(pid: $0) } ?? []
+        var active = pid.map { log.runningChats(pid: $0) } ?? []
 
         if FileManager.default.fileExists(atPath: dbPath) {
             var db: OpaquePointer?
@@ -127,6 +151,14 @@ final class ChatGPTWatcher {
                 }
             }
             guard ok else { return nil }
+            // The app's own note of the chats being answered, plain ones too (not in every version of it).
+            let recent = max(launched, Date().addingTimeInterval(-3600))
+            if pid != nil {
+                _ = query(db, "SELECT thread_id, observed_at_ms FROM active_chat_turns") { row in
+                    let id = text(row, 0)
+                    if chats[id] != nil, date(sqlite3_column_double(row, 1)) > recent { active.insert(id) }
+                }
+            }
         }
 
         var items: [Item] = []
@@ -137,6 +169,11 @@ final class ChatGPTWatcher {
         for id in active where chats[id] == nil { // a new chat that isn't in the list yet
             items.append(Item(id: Self.idPrefix + id, title: "", thinking: true,
                               lastActivity: Date(), url: "https://chatgpt.com/c/\(id)", source: "ChatGPT"))
+        }
+        let now = Date()
+        for (room, state) in dot.read(since: cutoff, now: now) {
+            items.append(Item(id: Self.idPrefix + "dot-" + room, title: "Dot", thinking: pid != nil && state.working(now: now),
+                              lastActivity: state.last, url: "codex://dots", source: "ChatGPT"))
         }
         return (items + localSessions(since: cutoff, known: local)).filter { Self.isListed($0, appOpen: pid != nil, cutoff: cutoff) }
     }

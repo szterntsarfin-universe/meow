@@ -28,7 +28,10 @@ extension SessionStore {
                     s.since = now
                     s.lastUpdate = now
                     s.live = nil
+                    if before == .thinking { s.unseen = status == .done } else if status == .thinking { s.unseen = false }
                 } else if !item.thinking, item.lastActivity > s.since {
+                    // It moved without being seen at work: a plain chat was answered.
+                    if status == .done, item.lastActivity.timeIntervalSince(s.since) > 2 { s.unseen = true }
                     s.since = item.lastActivity
                     s.lastUpdate = item.lastActivity
                 }
@@ -46,6 +49,8 @@ extension SessionStore {
                 s.sourceOverride = item.source
                 s.pinned = takePin(item.id)
                 s.live = ask
+                // (Back in the list because it was just answered, not because Meow started.)
+                s.unseen = status == .done && item.lastActivity > chatGPTSince
                 list.append(s)
             }
         }
@@ -61,6 +66,13 @@ extension SessionStore {
 
     /// Opens a chat in the ChatGPT app. Its chatgpt.com links go to the right chat but leave the window where it
     /// is, so codex://launch, which only brings the window forward, goes first.
+    /// The ChatGPT app came to the front: what finished there counts as seen (which chat it shows isn't known).
+    func chatGPTCameForward() {
+        var list = sessions
+        for i in list.indices where list[i].isOpenAI && list[i].status == .done { list[i].unseen = false }
+        if list != sessions { sessions = list }
+    }
+
     func openChatGPT(_ url: String) {
         let app = NSRunningApplication.runningApplications(withBundleIdentifier: ChatGPTWatcher.bundleID).first
         // By path: another copy (an installer disk image, for example) can have the same bundle id.

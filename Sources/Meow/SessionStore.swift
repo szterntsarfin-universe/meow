@@ -189,6 +189,8 @@ final class SessionStore: ObservableObject {
     var accounts = AccountBook()
     var desktopWatcher: DesktopWatcher?
     private var chatGPTWatcher: ChatGPTWatcher?
+    /// Chats that moved after this are news.
+    let chatGPTSince = Date()
     private var editorWatcher: EditorWatcher?
 
     /// A data folder two running copies of the desktop app share (so they share one login), until the user
@@ -288,6 +290,10 @@ final class SessionStore: ObservableObject {
         editorWatcher?.setEnabled(watchDesktop)
         chatGPTWatcher = ChatGPTWatcher(maxAge: reach.age) { [weak self] in self?.applyChatGPT($0) }
         chatGPTWatcher?.start()
+        workspace.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            let app = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if app?.bundleIdentifier == ChatGPTWatcher.bundleID { self?.chatGPTCameForward() }
+        }
     }
 
     var waitingCount: Int { sessions.filter { $0.status == .waiting }.count }

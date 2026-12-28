@@ -36,6 +36,38 @@ func oneTap() {
     check("one tap: never one of the app's own buttons", at(0, box + [N(button: true, text: "Commit")], apps) == nil && at(1, box, apps) == 3)
 }
 
+/// Dot, the ChatGPT app's agent, as the app's log tells of it.
+func dotLog() {
+    let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
+    try! FileManager.default.createDirectory(at: day, withIntermediateDirectories: true)
+    let file = day.appendingPathComponent("codex-desktop-a-1-t0-i1-0.log")
+    func at(_ t: String) -> Date { ChatGPTWatcher.iso.date(from: "2026-12-28T\(t).000Z")! }
+    func event(_ t: String, _ stage: String, _ outcome: String, chars: String = "undefined", kind: String = "dot", room: String = "r1") -> String {
+        "2026-12-28T\(t).000Z info [electron-message-handler] Orbit messaging stage event=orbit.messaging.stage outcome=\(outcome) replyTextCharacters=\(chars) roomId=\(room) roomKind=\(kind) stage=\(stage) surface=orbit\n"
+    }
+    let log = DotLog(root: root)
+    var text = ""
+    func add(_ line: String, now: String) -> DotLog.Room? {
+        text += line
+        try! text.write(to: file, atomically: true, encoding: .utf8)
+        return log.read(since: at("00:00:00"), now: at(now))["r1"]
+    }
+    check("dot: only fetching its history is no news", add(event("08:00:00", "client.history_fetch", "success"), now: "08:00:01") == nil)
+    check("dot: works once asked", add(event("08:24:36", "client.send", "started"), now: "08:24:37")?.working(now: at("08:24:37")) == true)
+    check("dot: your own message coming back is no answer", add(event("08:24:37", "client.pubsub_received", "success"), now: "08:24:38")?.asked != nil)
+    let done = add(event("08:24:42", "client.pubsub_received", "success", chars: "219"), now: "08:24:43")
+    check("dot: done once it answered", done != nil && done?.asked == nil && done?.last == at("08:24:42"))
+    _ = add(event("08:30:00", "client.send", "started"), now: "08:30:01")
+    let late = add(event("08:30:06", "client.pubsub_received", "unmatched"), now: "08:30:07")
+    check("dot: an answer the app couldn't match counts", late?.asked == nil && late?.last == at("08:30:06"))
+    _ = add(event("08:33:00", "client.send", "started"), now: "08:33:01")
+    let told = add("2026-12-28T08:33:08.000Z info [notifications-service] [desktop-notifications] forward show kind=agent-message notificationId=orbit-message-[\"a\",\"user-b\",\"r1\",\"m\"]\n", now: "08:33:09")
+    check("dot: a notification of its message counts", told?.asked == nil && told?.last == at("08:33:08"))
+    _ = add(event("09:00:00", "client.send", "started", kind: "group", room: "r2"), now: "09:00:01")
+    check("dot: other rooms are not it", log.rooms["r2"] == nil)
+    check("dot: no answer for an hour is over", add(event("10:00:00", "client.send", "started"), now: "11:30:00")?.working(now: at("11:30:00")) == false)
+}
+
 func rules() {
     let home = Config.home + "/work"
     try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
@@ -59,6 +91,30 @@ func rules() {
     check("no Allow: Slack send", tool("mcp__slack__slack_send_message", [:]) == .sends)
     check("no Allow: a connector it doesn't know", tool("mcp__x__do_it", [:]) == .unknown)
     check("no Allow: out of the sandbox", tool("Bash", ["command": "ls", "dangerouslyDisableSandbox": true]) != .canAllow)
+}
+
+/// A ChatGPT chat's cat: pink while it is answered, a green check once it is, until it is looked at.
+@MainActor func chatGPTCat() {
+    let store = SessionStore()
+    func item(_ thinking: Bool, _ at: Date) -> ChatGPTWatcher.Item {
+        .init(id: "chatgpt-1", title: "Plain", thinking: thinking, lastActivity: at, url: "https://chatgpt.com/c/1", source: "ChatGPT", turn: nil)
+    }
+    var s: Session { store.sessions.first { $0.id == "chatgpt-1" }! }
+    let now = Date()
+    store.applyChatGPT([item(false, now.addingTimeInterval(-600))])
+    check("chatgpt: an old chat is no news", s.status == .done && !s.unseen)
+    store.applyChatGPT([item(false, now.addingTimeInterval(-60))])
+    check("chatgpt: an answer not seen coming still shows", s.unseen)
+    store.chatGPTCameForward()
+    store.applyChatGPT([item(false, now.addingTimeInterval(-60))])
+    check("chatgpt: seen once the app comes forward", !s.unseen)
+    store.applyChatGPT([item(true, now)])
+    check("chatgpt: works", s.status == .thinking && !s.unseen)
+    store.applyChatGPT([item(false, now)])
+    check("chatgpt: done", s.status == .done && s.unseen)
+    store.applyChatGPT([])
+    store.applyChatGPT([item(false, Date().addingTimeInterval(1))])
+    check("chatgpt: a chat back in the list with an answer is news", s.unseen)
 }
 
 @MainActor final class Test: NSObject, NSApplicationDelegate {
@@ -91,7 +147,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap()
+                rules(); oneTap(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }

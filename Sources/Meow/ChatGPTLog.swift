@@ -5,8 +5,15 @@ import Foundation
 /// or a refetch with statusBefore=idle when it ends. Only ids, times and these words are used; nothing is stored.
 /// Plain chats are not logged this way, so for them only "done" is known.
 final class ChatGPTLog {
-    static let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/com.openai.codex")
+    static let root = URL(fileURLWithPath: Config.home).appendingPathComponent("Library/Logs/com.openai.codex")
     private var root: URL { Self.root }
+
+    /// The log files of today (UTC).
+    static func today() -> [URL] {
+        let day = ISO8601DateFormatter().string(from: Date()).prefix(10).replacingOccurrences(of: "-", with: "/")
+        return (try? FileManager.default.contentsOfDirectory(at: root.appendingPathComponent(day), includingPropertiesForKeys: nil)) ?? []
+    }
+
     private var pid: pid_t = 0
     private var offsets: [URL: UInt64] = [:]
     private var running: [String: Date] = [:]
