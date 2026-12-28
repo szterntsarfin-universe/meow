@@ -208,6 +208,8 @@ final class PanelController: ObservableObject {
     let keys = ListKeyboard()
     /// "Nothing needs you" (⌃⌥N with nothing waiting).
     let quiet = QuietNotice()
+    /// How to bring a hidden Meow back, said when it is hidden from the widget itself.
+    let hiddenNote = HiddenNote()
     private var collapseWork: DispatchWorkItem?
     private var toastTimers: [UUID: DispatchWorkItem] = [:]
     private let startedAt = Date()
@@ -428,6 +430,15 @@ final class PanelController: ObservableObject {
         setShown(!widgetShown)
     }
 
+    /// The x, or Hide Widget in the widget's own menu.
+    func hideWithNote() {
+        let place = expanded ? listRect : circleRect
+        let visible = currentScreen?.visibleFrame
+        forgetThisUse()
+        setShown(false)
+        if let visible { hiddenNote.show(at: place, in: visible) { [weak self] in self?.show() } }
+    }
+
     func show() {
         forgetThisUse()
         setShown(true)
@@ -444,6 +455,7 @@ final class PanelController: ObservableObject {
     /// for one use).
     func setShown(_ shown: Bool, remember: Bool = true) {
         if widgetShown != shown { widgetShown = shown }
+        if shown { hiddenNote.close() }
         if remember { UserDefaults.standard.set(!shown, forKey: "widgetHidden") }
         watchPointer(style == .strip && shown)
         if shown {

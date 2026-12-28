@@ -552,6 +552,13 @@ func rules() {
         }
         header(29); await pause(0.4)
         check("the x hides Meow", !panel.widgetShown && !panel.listPanel.isVisible)
+        check("the x says how to bring it back", panel.hiddenNote.panel.map { find("Meow is hidden", in: $0) != nil } == true)
+        if let note = panel.hiddenNote.panel { shot("hidden", note); press("Undo", in: note) }
+        await pause(0.5)
+        check("Undo brings it back, and the note goes", panel.widgetShown && panel.hiddenNote.panel == nil)
+        header(29); await pause(0.4)
+        if let note = panel.hiddenNote.panel { press("OK", in: note) }
+        check("OK: the note goes, Meow stays hidden", !panel.widgetShown && panel.hiddenNote.panel == nil)
         event("PermissionRequest", "s6", ["tool_name": "Bash", "tool_input": ["command": "ls"]]); await pause(0.5)
         check("hidden: a question does not bring it back", !panel.widgetShown && !panel.listPanel.isVisible && !panel.askPanel.isVisible)
         panel.show(); panel.setExpanded(true); await pause(0.6)

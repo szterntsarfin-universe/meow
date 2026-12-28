@@ -5,7 +5,7 @@ A cat for each of your AI sessions, at the edge of your Mac's screen. It works w
 ![The strip, the open list and the minimized paw](docs/images/meow.png)
 
 - **Gray cat:** leave it alone. Pink rises and falls in one that is working; an all-gray one is done and seen. **All-pink cat:** your turn. Purple ? needs you, green check is ready, red ! hit an error.
-- **Four sessions show**, with an arrow for the rest, so the strip keeps its size. Minimize it to one paw with the number of sessions waiting for you. Tap the paw to bring the strip back. The × hides Meow; the paw in the menu bar brings it back.
+- **Four sessions show**, with an arrow for the rest, so the strip keeps its size. Minimize it to one paw with the number of sessions waiting for you. Tap the paw to bring the strip back. The × hides Meow. To bring it back, press ⌘ Space, type Meow and press Return, or tell Claude Code "open Meow".
 - **Nothing opens by itself.** Click a cat with a purple ? and its card opens. When Claude ends its turn with a question, the card shows what was done and the answers it offers. In the Claude app you can answer from the card too, once you allow it (see below); else it takes you to Claude. Click any other cat to go to its session.
 
 ![The cards](docs/images/cards.png)

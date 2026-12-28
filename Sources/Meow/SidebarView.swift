@@ -219,8 +219,8 @@ struct SessionList: View {
             HStack(spacing: 0) {
                 HeaderButton(symbol: strip ? "minus" : "arrow.up.left.and.arrow.down.right",
                              name: strip ? "Minimize to one paw" : "Show the strip") { controller.style = strip ? .button : .strip }
-                // (It never comes back by itself: only from the menu bar, or when Meow is opened again.)
-                HeaderButton(symbol: "xmark", name: "Hide Meow (find it in the menu bar)") { controller.toggleVisibility() }
+                // (It never comes back by itself: only when Meow is opened again, or from the menu bar.)
+                HeaderButton(symbol: "xmark", name: "Hide Meow") { controller.hideWithNote() }
             }
             .padding(.top, Metrics.margin)
             .padding(.trailing, Metrics.margin + 16) // (midway between the search box and the dots)

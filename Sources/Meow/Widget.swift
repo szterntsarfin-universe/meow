@@ -131,7 +131,7 @@ struct WidgetMenu: View {
             // (Once the menu has closed: the list takes the keyboard after it.)
             case .openList: DispatchQueue.main.async { controller.toggleKeyboard() }
             case .nextNeedsYou: DispatchQueue.main.async { controller.nextNeedsYou() }
-            case .toggleWidget: controller.toggleVisibility()
+            case .toggleWidget: controller.hideWithNote()
             case .setUp: DispatchQueue.main.async { SetupWindow.shared?.show() }
             case .checkForUpdates: Updates.shared?.checkForUpdates()
             case .quit: NSApp.terminate(nil)
