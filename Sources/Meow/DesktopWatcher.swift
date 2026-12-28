@@ -302,7 +302,7 @@ final class DesktopWatcher {
     func focus(sessionID: String) -> Bool {
         guard let seen = lastSeen[sessionID],
               let app = NSRunningApplication(processIdentifier: seen.pid) else { return false }
-        let stillThere = findWebArea(seen.window).flatMap { sessionKey(from: url($0)) }.map { "desktop-\($0.id)" } == sessionID
+        let stillThere = findWebArea(seen.window).flatMap { Self.sessionKey(from: url($0)) }.map { "desktop-\($0.id)" } == sessionID
         if !stillThere { return false } // the window moved on to another chat: the link reopens this one
         AXUIElementPerformAction(seen.window, kAXRaiseAction as CFString)
         app.activate(options: [])
@@ -411,7 +411,7 @@ final class DesktopWatcher {
             defer { weblessBefore[pid] = pageless }
             guard mine.count + pageless == count, pageless == 0 || weblessBefore[pid] == pageless,
                   mine.allSatisfy({ $0.url != nil }) else { continue }
-            let now = Set(mine.compactMap { r in sessionKey(from: r.url).map { "desktop-\($0.id)" } })
+            let now = Set(mine.compactMap { r in Self.sessionKey(from: r.url).map { "desktop-\($0.id)" } })
             let lists = mine.compactMap { Self.codeList(url: $0.url, title: $0.title, links: $0.links) }
             codeListBy[pid] = lists.isEmpty ? nil : lists.flatMap { $0 }
             // A session that left the windows is told about afresh if one shows it again (its row went).
@@ -504,7 +504,8 @@ final class DesktopWatcher {
     /// Takes one window's reading into the list. On the main thread.
     @discardableResult
     private func apply(_ r: Reading) -> SessionStatus? {
-        guard let found = sessionKey(from: r.url) else { return nil }
+        OneTap.note("window: \(Self.shape(r.url)) stop=\(r.stop) asks=\(r.approval)", once: true)
+        guard let found = Self.sessionKey(from: r.url) else { return nil }
         let chatID = found.id
         let pid = r.pid
         var stop = r.stop, approval = r.approval
@@ -532,7 +533,7 @@ final class DesktopWatcher {
         store?.applyExternal(
             id: "desktop-\(chatID)",
             status: status,
-            title: title.isEmpty ? "Claude chat" : title,
+            title: title.isEmpty ? (chatID.hasPrefix("cowork-") ? "Cowork" : "Claude chat") : title,
             url: found.link,
             source: "Claude app",
             dataDir: attached[pid]?.dataDir ?? "",
@@ -545,7 +546,7 @@ final class DesktopWatcher {
     /// Which chat or Code session is open, and the claude:// link that opens it again.
     /// Chats: claude.ai/chat/<id> (a documented link). Code sessions, local or cloud: the page's own
     /// address under /code, opened through claude:// the same way.
-    private func sessionKey(from url: String?) -> (id: String, link: String)? {
+    static func sessionKey(from url: String?) -> (id: String, link: String)? {
         guard let url, let comps = URLComponents(string: url) else { return nil }
         let path = comps.path
         let isID: (Character) -> Bool = { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
@@ -553,6 +554,12 @@ final class DesktopWatcher {
         if let range = path.range(of: "/chat/") {
             let id = path[range.upperBound...].prefix(while: isID)
             return id.isEmpty ? nil : (String(id), "claude://claude.ai/chat/\(id)")
+        }
+        // Cowork: /cowork/<id>.
+        if path.hasPrefix("/cowork/") {
+            let id = path.dropFirst("/cowork/".count).prefix(while: isID)
+            guard id.count > 12 else { return nil } // (not a page of its own: /cowork/onboarding, say)
+            return ("cowork-\(id)", "claude://claude.ai/cowork/\(id)")
         }
         // A Code session that runs on this Mac: the app has a link that opens exactly it.
         if path.hasPrefix("/epitaxy") || path.hasPrefix("/code"),
@@ -568,6 +575,12 @@ final class DesktopWatcher {
             return ("code-\(last)", "claude://claude.ai\(path)")
         }
         return nil
+    }
+
+    /// An address with its ids left out, for the log of a trial.
+    static func shape(_ url: String?) -> String {
+        guard let url, let path = URLComponents(string: url)?.path else { return "no address" }
+        return path.split(separator: "/").map { $0.count > 16 || $0.contains(where: \.isNumber) ? "<id>" : String($0) }.joined(separator: "/")
     }
 
     // MARK: - Debug snapshot

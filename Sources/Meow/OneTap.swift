@@ -235,12 +235,18 @@ enum OneTap {
     // MARK: Finding out why
 
     /// What went wrong, for whoever works on Meow: kept only with `defaults write local.meow.beta oneTapLog -bool true`.
-    private static func note(_ text: String) {
+    static func note(_ text: String, once: Bool = false) {
         guard UserDefaults.standard.bool(forKey: "oneTapLog") else { return }
+        if once {
+            guard text != lastNote else { return }
+            lastNote = text
+        }
         let file = Config.dataFolder.appendingPathComponent("one-tap.log")
         let old = (try? String(contentsOf: file, encoding: .utf8)) ?? ""
         try? (old + "\(Date()) \(text)\n").write(to: file, atomically: true, encoding: .utf8)
     }
+
+    private static var lastNote = ""
 
     private static func summary(_ nodes: [Node], _ q: EndQuestion) -> String {
         let at = end(of: q.text, in: nodes)

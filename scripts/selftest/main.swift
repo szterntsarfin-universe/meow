@@ -43,6 +43,18 @@ func catTimes() {
         && zip(steps, steps.dropFirst()).allSatisfy { $0.at < $1.at && abs($0.level - $1.level) == 1 }, "\(steps)")
 }
 
+/// Which session a window of the Claude app shows, by its address.
+func addresses() {
+    func key(_ path: String) -> String? { DesktopWatcher.sessionKey(from: "https://claude.ai" + path)?.id }
+    let id = "0c5a2f1e-1111-4222-8333-abcdefabcdef"
+    check("claude app: a chat", key("/chat/" + id) == id)
+    check("claude app: a Cowork task, and its link", key("/cowork/local_" + id) == "cowork-local_" + id
+        && DesktopWatcher.sessionKey(from: "https://claude.ai/cowork/" + id + "?x=1")?.link == "claude://claude.ai/cowork/" + id)
+    check("claude app: a Code session", key("/epitaxy/local_" + id) == "code-local_" + id)
+    check("claude app: other pages are none", key("/new") == nil && key("/task/new") == nil && key("/cowork/onboarding") == nil)
+    check("claude app: the log leaves ids out", DesktopWatcher.shape("https://claude.ai/cowork/" + id) == "cowork/<id>")
+}
+
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.
 func dotLog() {
     let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
@@ -157,7 +169,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap(); catTimes(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); addresses(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }

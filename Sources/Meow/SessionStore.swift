@@ -220,7 +220,8 @@ final class SessionStore: ObservableObject {
     }
 
     /// Experimental: follow regular chats in the Claude desktop app (needs Accessibility permission).
-    @Published var watchDesktop: Bool = UserDefaults.standard.bool(forKey: "watchDesktop") {
+    /// On by itself once Meow may read windows (the Accessibility switch is on), unless it was turned off.
+    @Published var watchDesktop: Bool = UserDefaults.standard.bool(forKey: "watchDesktop") || SessionStore.mayWatchDesktop {
         didSet {
             UserDefaults.standard.set(watchDesktop, forKey: "watchDesktop")
             desktopWatcher?.setEnabled(watchDesktop)
@@ -231,6 +232,7 @@ final class SessionStore: ObservableObject {
     init() {
         load()
         housekeeping = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+            if self?.watchDesktop == false, Self.mayWatchDesktop { self?.watchDesktop = true }
             self?.tidy()
         }
         // (A safety net: a process's exit and a new session file are seen the moment they happen.)
@@ -742,6 +744,11 @@ final class SessionStore: ObservableObject {
 
     func requestDesktopPermission() { desktopWatcher?.requestPermission() }
 
+    /// Never chosen by the user, and allowed by macOS.
+    static var mayWatchDesktop: Bool {
+        !Config.isolated && UserDefaults.standard.object(forKey: "watchDesktop") == nil && OneTap.allowed
+    }
+
     func saveDesktopDebugSnapshot() { desktopWatcher?.saveDebugSnapshot() }
 
     func removeAll(where shouldRemove: (Session) -> Bool) {
@@ -755,7 +762,7 @@ final class SessionStore: ObservableObject {
                        dataDir: String = "", account: String? = nil, seen: Bool = false) {
         // A Code session in the desktop app is usually listed already, from its hooks or from the app's own
         // records on disk. Then the window only adds what it knows (how to bring it forward), not a second row.
-        let prefix = "desktop-code-"
+        let prefix = id.hasPrefix("desktop-cowork-") ? "desktop-cowork-" : "desktop-code-"
         if id.hasPrefix(prefix) {
             let raw = String(id.dropFirst(prefix.count))
             let match = sessions.firstIndex { $0.id == raw || raw.hasSuffix($0.id) || $0.desktopKey == id }

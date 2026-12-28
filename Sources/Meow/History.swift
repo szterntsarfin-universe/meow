@@ -233,6 +233,8 @@ final class HistoryScanner {
                             if !isCowork, localID.range(of: "^local_[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil {
                                 raw.session.url = SessionStore.desktopSessionLink + localID
                                 raw.session.desktopKey = "desktop-code-\(localID)"
+                            } else if isCowork {
+                                raw.session.desktopKey = "desktop-cowork-\(localID)"
                             }
                             raw.session.dataDir = dataDir
                             raw.accountID = accountID

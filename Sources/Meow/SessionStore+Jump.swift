@@ -4,9 +4,6 @@ import ScriptingBridge
 extension SessionStore {
     // MARK: - Jumping to a session
 
-    /// An empty new Code session in the Claude app (the app's own link for it).
-    func newSession() { run("/usr/bin/open", ["claude://code/new"]) }
-
     /// Bring the session's window to the front, or open it again if it was closed.
     func jump(to s: Session) {
         // Going to a session is what "seeing" it means.

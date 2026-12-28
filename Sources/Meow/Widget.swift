@@ -132,7 +132,7 @@ struct WidgetMenu: View {
             case .openList: DispatchQueue.main.async { controller.toggleKeyboard() }
             case .nextNeedsYou: DispatchQueue.main.async { controller.nextNeedsYou() }
             case .toggleWidget: controller.toggleVisibility()
-            case .setUp: break // (Meow has no set-up window)
+            case .setUp: DispatchQueue.main.async { SetupWindow.shared?.show() }
             case .checkForUpdates: Updates.shared?.checkForUpdates()
             case .quit: NSApp.terminate(nil)
             }
