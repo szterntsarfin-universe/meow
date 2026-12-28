@@ -60,9 +60,11 @@ enum OneTap {
 
     private static func matches(_ title: String, _ answer: EndQuestion.Answer) -> Bool {
         var rest = plain(title)
-        let label = plain(answer.label), note = plain(answer.note)
+        let label = plain(answer.label)
         guard !label.isEmpty, rest.hasPrefix(label) else { return false }
         rest.removeFirst(label.count)
+        rest = words(rest)
+        let note = words(answer.note)
         if !note.isEmpty, rest.hasPrefix(note) { rest.removeFirst(note.count) }
         // (What may be left is the button's key: ⌘ and Return, as signs or words.)
         for key in ["command", "cmd", "enter", "return"] { rest = rest.replacingOccurrences(of: key, with: "", options: .caseInsensitive) }
@@ -72,10 +74,18 @@ enum OneTap {
     /// A row reads: its letter, the label, perhaps "Recommended", the note.
     private static func startsRow(at i: Int, of answer: EndQuestion.Answer, in nodes: [Node]) -> Bool {
         guard !answer.note.isEmpty, !answer.label.isEmpty, plain(nodes[i].text) == plain(answer.label) else { return false }
-        return nodes[(i + 1)...].prefix(3).contains { !$0.button && plain($0.text) == plain(answer.note) }
+        return nodes[(i + 1)...].prefix(3).contains { !$0.button && words($0.text) == words(answer.note) }
     }
 
-    private static func plain(_ text: String) -> String { text.filter { !$0.isWhitespace && $0 != "`" && $0 != "*" } }
+    /// (The app drops the full stop at the end of its texts.)
+    private static func plain(_ text: String) -> String {
+        var text = text.filter { !$0.isWhitespace && $0 != "`" && $0 != "*" }
+        if text.hasSuffix("."), !text.hasSuffix("..") { text.removeLast() }
+        return text
+    }
+
+    /// A note's letters and digits: its signs may be drawn otherwise.
+    private static func words(_ text: String) -> String { text.filter { $0.isLetter || $0.isNumber } }
 
     // MARK: Pressing it
 

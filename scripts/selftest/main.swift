@@ -17,7 +17,7 @@ func oneTap() {
     let q = EndQuestion(text: "Post these six comments in Jira?", answers: [.init(label: "Post all six"), .init(label: "Leave 321 open", note: "The other five close.")])
     let head = [N(button: true, text: "Post all six"), N(button: false, text: "Post these six comments"), N(button: false, text: "Six are drafted.")]
     let box = [N(button: false, text: "Post these "), N(button: false, text: "six comments in Jira?"), N(button: true, text: "Dismiss"),
-               N(button: true, text: "Post all six \u{2318}\u{23CE}"), N(button: true, text: "Leave 321 open The other five close.")]
+               N(button: true, text: "Post all six \u{2318}\u{23CE}"), N(button: true, text: "Leave 321 open The other five close")]
     let tail = [N(button: true, text: "Send"), N(button: false, text: "Opus")]
     func at(_ i: Int, _ nodes: [N], _ of: EndQuestion? = nil) -> Int? { OneTap.button(for: (of ?? q).answers[i], of: of ?? q, in: nodes) }
     check("one tap: finds each button of the box", at(0, head + box + tail) == 6 && at(1, head + box + tail) == 7)
@@ -29,7 +29,7 @@ func oneTap() {
     check("one tap: the last box, when the same was asked before", at(0, box + box) == 8)
     // (As the Claude app shows answers that have notes, read from it on 2026-12-28.)
     let rows = EndQuestion(text: "What should happen?", answers: [.init(label: "Upload it now", note: "Everyone can see it."), .init(label: "Wait", note: "Nothing is uploaded.")])
-    let list = ["What should happen?", "A", "Upload it now", "Recommended", "Everyone can see it.", "B", "Wait", "Nothing is uploaded."].map { N(button: false, text: $0) }
+    let list = ["What should happen?", "A", "Upload it now", "Recommended", "Everyone can see it", "B", "Wait", "Nothing is uploaded"].map { N(button: false, text: $0) }
     check("one tap: answers that are rows", at(0, list + tail, rows) == 2 && at(1, list + tail, rows) == 6)
     check("one tap: not a row with another note", at(0, list[...3] + [N(button: false, text: "Nobody sees it.")] + list[5...], rows) == nil)
     let apps = EndQuestion(text: q.text, answers: [.init(label: "Commit", isApps: true), .init(label: "Post all six")])
