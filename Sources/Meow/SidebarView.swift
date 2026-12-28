@@ -209,7 +209,7 @@ struct SessionList: View {
         // (↑, ↓ and Return are the list's: see PanelController+Keyboard.swift.) Esc on an empty box gives the keyboard back.
         .overlay(alignment: .topLeading) {
             SearchBox(query: $store.query, keyboard: keys.active, onLeave: { controller.leaveSearch() })
-                .frame(width: Metrics.listWidth - 2 * Metrics.margin - Metrics.symbol - 56)
+                .frame(width: Metrics.listWidth - 2 * Metrics.margin - Metrics.symbol - 82)
                 .padding(.leading, Metrics.margin + Metrics.symbol + 8)
                 .padding(.top, Metrics.margin)
                 .besideIcons()
@@ -219,6 +219,8 @@ struct SessionList: View {
             HStack(spacing: 0) {
                 HeaderButton(symbol: strip ? "minus" : "arrow.up.left.and.arrow.down.right",
                              name: strip ? "Minimize to one paw" : "Show the strip") { controller.style = strip ? .button : .strip }
+                // (It never comes back by itself: only from the menu bar, or when Meow is opened again.)
+                HeaderButton(symbol: "xmark", name: "Hide Meow (find it in the menu bar)") { controller.toggleVisibility() }
             }
             .padding(.top, Metrics.margin)
             .padding(.trailing, Metrics.margin + 16) // (midway between the search box and the dots)

@@ -152,6 +152,8 @@ final class PanelController: ObservableObject {
     private var menuWatch: [NSObjectProtocol] = []
     /// Side strip mode: the whole list shows (else only its column of icons: the strip).
     @Published private(set) var stripOpen = false
+    /// The strip's views are being made in this moment (a hidden Meow was just shown).
+    private var justMounted = false
     /// Only the list's column of icons shows.
     var compact: Bool { style == .strip && !stripOpen }
     private var pointerWatch: [Any] = []
@@ -445,7 +447,11 @@ final class PanelController: ObservableObject {
         if remember { UserDefaults.standard.set(!shown, forKey: "widgetHidden") }
         watchPointer(style == .strip && shown)
         if shown {
-            if style == .strip { listMounted = true }
+            if style == .strip, !listMounted {
+                listMounted = true
+                justMounted = true
+                DispatchQueue.main.async { [weak self] in self?.justMounted = false }
+            }
             layout()
             placeAsk()
             widgetWindow.orderFrontRegardless()
@@ -559,6 +565,14 @@ final class PanelController: ObservableObject {
         let animated = animated && !Self.reduceMotion
         var change = Transaction(animation: animated ? Self.stripMotion : nil)
         change.disablesAnimations = !animated
+        // (A list opened in the moment its views are made would stay drawn closed: they are made first.)
+        if open, justMounted {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.expanded, self.style == .strip else { return }
+                withTransaction(change) { self.stripOpen = true }
+            }
+            return
+        }
         withTransaction(change) { stripOpen = open }
     }
 

@@ -539,19 +539,31 @@ func rules() {
         event("UserPromptSubmit", "s1", ["prompt": "x"]); event("PermissionRequest", "s6", ["tool_name": "Bash", "tool_input": ["command": "ls"]])
         await pause(0.8)
         shot("strip", panel.listPanel)
-        panel.setExpanded(true); await pause(0.8)
+        // (Held open: with no mouse on it, any news about a session would close the list.)
+        panel.keepListOpen = true; panel.setExpanded(true); await pause(0.8)
         shot("list", panel.listPanel)
         check("open list: same height as the strip", panel.listRect.height == empty)
         check("the arrow opens the rest", press("Show", in: panel.listPanel)); await pause(0.8)
         shot("list-all", panel.listPanel)
-        check("all seven show", panel.showAll && panel.listRect.height > empty)
+        // (The header's buttons, from the right: the grip, the x, minimize.)
+        func header(_ fromRight: CGFloat) {
+            click(NSPoint(x: panel.listPanel.frame.width - Metrics.shadowRoom - Metrics.margin - fromRight,
+                          y: panel.listPanel.frame.height - Metrics.shadowRoom - Metrics.margin - 16), in: panel.listPanel)
+        }
+        header(29); await pause(0.4)
+        check("the x hides Meow", !panel.widgetShown && !panel.listPanel.isVisible)
+        event("PermissionRequest", "s6", ["tool_name": "Bash", "tool_input": ["command": "ls"]]); await pause(0.5)
+        check("hidden: a question does not bring it back", !panel.widgetShown && !panel.listPanel.isVisible && !panel.askPanel.isVisible)
+        panel.show(); panel.setExpanded(true); await pause(0.6)
+        check("opened from the menu bar: it is back", panel.widgetShown && panel.listPanel.isVisible)
+        if !panel.showAll { press("Show", in: panel.listPanel); await pause(0.8) }
+        check("all seven show", panel.showAll && panel.listRect.height > empty, "all \(panel.showAll), open \(panel.expanded), \(panel.listRect.height) over \(empty), found \(String(describing: find("Show", in: panel.listPanel)))"); shot("again", panel.listPanel)
+        panel.keepListOpen = false
         panel.setExpanded(false); await pause(0.6)
         check("closed: back to four", !panel.showAll && panel.listRect.height == empty)
         panel.setExpanded(true); await pause(0.6)
         let top = panel.listRect.maxY
-        // (The minimize button: left of the grip, in the header.)
-        click(NSPoint(x: panel.listPanel.frame.width - Metrics.shadowRoom - Metrics.margin - 39,
-                      y: panel.listPanel.frame.height - Metrics.shadowRoom - Metrics.margin - 16), in: panel.listPanel)
+        header(55)
         await pause(0.8)
         check("minimized to one paw, at the same place", panel.style == .button && panel.circleRect.width < 60 && abs(panel.circleRect.maxY - top) < 2, "\(panel.circleRect) \(top)")
         if let w = NSApp.windows.first(where: { $0.isVisible && $0.frame.width < 90 }) { shot("minimized", w) }
