@@ -140,24 +140,46 @@ struct CatView: View {
     var body: some View {
         let still = reduceMotion || folded
         let moving = mood == .asks && !still, filling = mood == .working && !still
-        // (A working cat changes a pixel at a time: a few looks a second are enough.)
-        TimelineView(.animation(minimumInterval: filling ? 1.0 / 10 : 1.0 / 30, paused: !moving && !filling)) { timeline in
-            GeometryReader { place in
+        GeometryReader { place in
             let side = min(place.size.width, place.size.height)
-            Canvas { context, _ in
-                // The cat itself stands in the middle of its place; its badge reaches past the edge.
-                context.translateBy(x: side * (0.125 + 1.5 / 16), y: side * (0.125 + 0.5 / 16))
-                if moving {
-                    let t = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1.8)
-                    context.translateBy(x: 0, y: t < 0.4 ? -sin(t / 0.4 * .pi) * side * 0.07 : 0)
+            TimelineView(CatTimes(hops: moving, fills: filling)) { timeline in
+                Canvas { context, _ in
+                    // The cat itself stands in the middle of its place; its badge reaches past the edge.
+                    context.translateBy(x: side * (0.125 + 1.5 / 16), y: side * (0.125 + 0.5 / 16))
+                    let time = timeline.date.timeIntervalSinceReferenceDate
+                    if moving {
+                        let t = time.truncatingRemainder(dividingBy: CatTimes.hopEvery)
+                        context.translateBy(x: 0, y: t < 0.4 ? -sin(t / 0.4 * .pi) * side * 0.07 : 0)
+                    }
+                    CatArt.draw(mood, in: &context, size: CGSize(width: side, height: side), level: filling ? CatArt.level(at: time) : 5)
                 }
-                CatArt.draw(mood, in: &context, size: CGSize(width: side, height: side),
-                            level: filling ? CatArt.level(at: timeline.date.timeIntervalSinceReferenceDate) : 5)
+                .frame(width: side * 1.25, height: side * 1.25)
             }
-            .frame(width: side * 1.25, height: side * 1.25)
             .position(x: place.size.width / 2, y: place.size.height / 2)
-            }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// The moments a cat has to be drawn again: only while it hops, and as a working one's pink moves by a pixel.
+/// (Each drawing costs a pass over the whole window, so a cat that stands still asks for none.)
+struct CatTimes: TimelineSchedule {
+    static let hopEvery: TimeInterval = 1.8
+    var hops = false, fills = false
+
+    func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
+        var time = start.timeIntervalSinceReferenceDate, first = true
+        return AnyIterator {
+            if first { first = false; return start }
+            if hops {
+                let next = time + 1.0 / 30, part = next.truncatingRemainder(dividingBy: Self.hopEvery)
+                // (One look after the hop, so the cat lands; then nothing until the next.)
+                time = part < 0.4 + 2.0 / 30 ? next : next - part + Self.hopEvery
+            } else if fills {
+                let level = CatArt.level(at: time)
+                repeat { time += 1.0 / 30 } while CatArt.level(at: time) == level
+            } else { return nil }
+            return Date(timeIntervalSinceReferenceDate: time)
+        }
     }
 }

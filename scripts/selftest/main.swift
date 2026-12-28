@@ -36,6 +36,19 @@ func oneTap() {
     check("one tap: never one of the app's own buttons", at(0, box + [N(button: true, text: "Commit")], apps) == nil && at(1, box, apps) == 3)
 }
 
+/// How often a cat is drawn.
+func catTimes() {
+    func looks(_ t: CatTimes, seconds: Double) -> [Double] {
+        let start = Date(timeIntervalSinceReferenceDate: 1000)
+        return Array(t.entries(from: start, mode: .normal).lazy.map { $0.timeIntervalSince(start) }.prefix { $0 < seconds })
+    }
+    let hop = looks(CatTimes(hops: true), seconds: CatTimes.hopEvery * 5)
+    check("cat: a waiting one is drawn only as it hops", hop.count > 40 && hop.count < 90 && zip(hop, hop.dropFirst()).allSatisfy { $0 < $1 }, "\(hop.count)")
+    let fill = looks(CatTimes(fills: true), seconds: 3.2)
+    check("cat: a working one, a pixel at a time", fill.count > 20 && fill.count < 30, "\(fill.count)")
+    check("cat: a resting one, once", looks(CatTimes(), seconds: 60).count == 1)
+}
+
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.
 func dotLog() {
     let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
@@ -147,7 +160,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }
