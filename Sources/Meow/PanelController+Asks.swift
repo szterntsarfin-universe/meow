@@ -17,6 +17,10 @@ extension PanelController {
             guard let id = OneTap.appID(session) else { return self.store.jump(to: session) }
             OneTap.press(answer, of: question, session: id, open: { self.store.jump(to: session) }, goesOn: { [weak self] in
                 self?.store.sessions.first { $0.id == session.id }.map { $0.status != .thinking } ?? false
+            }, failed: { [weak self] in
+                guard let self else { return }
+                self.store.missed(session.id, question)
+                if self.asks.shown == nil, let q = self.store.endQuestions[session.id] { self.asks.show(session, q) }
             })
         }, sized: { [weak self] size in
             DispatchQueue.main.async {

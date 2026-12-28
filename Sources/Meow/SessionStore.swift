@@ -126,6 +126,17 @@ final class SessionStore: ObservableObject {
     /// The question each finished turn ended with, until the user answers it or opens the session. In memory only.
     var endQuestions: [String: EndQuestion] = [:]
 
+    /// A tap on the card did not get through: the session goes on waiting, and its card says so.
+    func missed(_ id: String, _ question: EndQuestion) {
+        guard let i = sessions.firstIndex(where: { $0.id == id }), sessions[i].status == .done else { return }
+        var question = question
+        question.missed = true
+        endQuestions[id] = question
+        var list = sessions
+        list[i].status = .waiting
+        sessions = list
+    }
+
     /// Rows the user removed, and when: they stay out until the session has newer activity.
     var dismissed: [String: Date] = [:]
     /// Sessions that just closed, until when they are not read back in (see `close`). Not a removal by

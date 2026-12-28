@@ -27,6 +27,11 @@ func oneTap() {
     check("one tap: not when two buttons fit", at(0, box + [N(button: true, text: "Post all six")]) == nil)
     check("one tap: not a button that says more", at(0, [box[0], box[1], N(button: true, text: "Post all six now"), box[4]]) == nil)
     check("one tap: the last box, when the same was asked before", at(0, box + box) == 8)
+    // (As the Claude app shows answers that have notes, read from it on 2026-12-28.)
+    let rows = EndQuestion(text: "What should happen?", answers: [.init(label: "Upload it now", note: "Everyone can see it."), .init(label: "Wait", note: "Nothing is uploaded.")])
+    let list = ["What should happen?", "A", "Upload it now", "Recommended", "Everyone can see it.", "B", "Wait", "Nothing is uploaded."].map { N(button: false, text: $0) }
+    check("one tap: answers that are rows", at(0, list + tail, rows) == 2 && at(1, list + tail, rows) == 6)
+    check("one tap: not a row with another note", at(0, list[...3] + [N(button: false, text: "Nobody sees it.")] + list[5...], rows) == nil)
     let apps = EndQuestion(text: q.text, answers: [.init(label: "Commit", isApps: true), .init(label: "Post all six")])
     check("one tap: never one of the app's own buttons", at(0, box + [N(button: true, text: "Commit")], apps) == nil && at(1, box, apps) == 3)
 }
@@ -370,6 +375,14 @@ func rules() {
                 w.close()
             }
             check("a tap gives that answer, and plain lines give none", given == ["The cat", "Leave one open"], "\(given)")
+        }
+        if let q = store.endQuestions["s3"] {
+            await open("s3") // (closes it)
+            event("UserPromptSubmit", "s3", ["prompt": "x"]); store.missed("s3", q)
+            check("a late miss does not disturb one that works again", status("s3") == .thinking && store.endQuestions["s3"] == nil)
+            event("Stop", "s3"); await pause(0.2)
+            store.missed("s3", q); await open("s3"); shot("tap-missed", panel.askPanel)
+            check("a tap that did not get through: it waits again and its card says so", status("s3") == .waiting && find("Your tap didn", in: panel.askPanel) != nil)
         }
         event("UserPromptSubmit", "s3", ["prompt": "The paw"]); await pause(0.4)
         check("answered in Claude: the card goes and it works", !panel.askPanel.isVisible && status("s3") == .thinking)

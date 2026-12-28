@@ -12,6 +12,8 @@ struct EndQuestion: Equatable {
     /// What Claude says it did, and the answers it offers, when the question came in the Claude app's box.
     var recap = ""
     var answers: [Answer] = []
+    /// A tap on the card did not get through: it is answered in Claude.
+    var missed = false
 
     /// The last line of Claude's message, when it asks something.
     static func ending(_ message: String?) -> EndQuestion? {

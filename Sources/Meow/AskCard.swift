@@ -130,11 +130,15 @@ struct AskCard: View {
             Text(q.text).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if oneTap == .on, !q.answers.isEmpty {
+        if oneTap == .on, !q.answers.isEmpty, !q.missed {
             answers(q)
             link("Write my own answer in Claude", openClaude)
         } else {
             if !q.answers.isEmpty { lines(q) }
+            if q.missed {
+                Text("Your tap didn't get through. Answer it in Claude.")
+                    .font(.system(size: 13)).foregroundColor(Color(hex: 0xFFB4B4)).fixedSize(horizontal: false, vertical: true)
+            }
             CardButton(inClaude ? "Answer in Claude" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
             if oneTap == .off, !q.answers.isEmpty { link("Answer from here: allow it in System Settings", OneTap.requestPermission) }
         }
