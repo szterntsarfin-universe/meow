@@ -16,5 +16,4 @@ for _ in $(seq 1 25); do pgrep -x Meow >/dev/null || break; sleep 0.2; done
 # applies, so the app can ask cleanly.)
 [ -n "$BEFORE" ] && [ "$BEFORE" = "$(who)" ] || tccutil reset Accessibility local.meow.beta >/dev/null 2>&1 || true
 open "$APP"
-echo "Claude chats and claude.ai in Chrome are optional: see Set Up Meow in its menu."
 echo "Done. Meow is at the edge of your screen. To remove it: bash uninstall.sh"

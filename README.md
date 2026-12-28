@@ -1,6 +1,6 @@
 # Meow (beta)
 
-A cat for each of your AI sessions, at the edge of your Mac's screen: Claude Code, Claude chats, Cowork, Codex and ChatGPT. Answer Claude Code right from its cat; for the others, one click opens the session.
+A cat for each of your AI sessions, at the edge of your Mac's screen. It works with Claude Code in the Claude app, the ChatGPT app, and Dot, ChatGPT's agent. Answer Claude Code right from its cat; for ChatGPT and Dot, one click opens the app.
 
 ![The strip, the open list and the minimized paw](docs/images/meow.png)
 
@@ -10,18 +10,22 @@ A cat for each of your AI sessions, at the edge of your Mac's screen: Claude Cod
 
 ![The cards](docs/images/cards.png)
 
-## What it follows
+## What it works with
 
-| | Shows as a cat | On its card | Setup |
-|---|---|---|---|
-| Claude Code (terminal, editors, Claude app) | Yes | Allow, Deny, pick an answer, or open the session | Added by the installer |
-| Codex | Yes | Open session | Type `/hooks` once in Codex to approve the hook |
-| ChatGPT app | Yes, working or done; also Dot, its agent | | None |
-| Cowork | Yes, the one open in the Claude app | Open session | Optional: Accessibility switch |
-| Chats in the Claude app | Yes, the one open in the app | Open session | Optional: Accessibility switch |
-| claude.ai in Chrome | Yes | Open session | Optional: Chrome extension |
+| | What its cat shows | What you can do from it |
+|---|---|---|
+| Claude Code, in the Claude app | Working, needs you, ready, error | Allow, Deny, pick an answer, or open the session |
+| ChatGPT app, regular chats | Ready, when a reply arrives | Open ChatGPT |
+| Dot, ChatGPT's agent | Working, and ready when it replies or reacts | Open ChatGPT |
 
-The optional parts are in **Set Up Meow...**, in the menu bar. Only Claude Code has been tested in real use so far.
+These are the ones tested in real use, on one Mac.
+
+## What it does not do
+
+- It does not answer ChatGPT or Dot from the cat. You reply in ChatGPT.
+- It does not show that a regular ChatGPT chat is working, only that a reply came.
+- It has no place to type. To write a reply, open the session.
+- It does not start by itself when you turn on your Mac, and it does not update itself: to get a new version, download and install again.
 
 ## Please know
 
@@ -29,8 +33,8 @@ The optional parts are in **Set Up Meow...**, in the menu bar. Only Claude Code 
 - Allow is offered only for commands on a short list of known, mostly harmless ones. Everything else says Open session. The list is a help, not a guarantee.
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
-- What Meow reads stays on your Mac, and it uses no Claude tokens. The Chrome extension asks claude.ai, as the page itself does, for your account's email and the titles of your recent chats, and gives them only to Meow.
-- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to see the state of Claude's windows, to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither chats nor these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
+- What Meow reads stays on your Mac, and it uses no Claude tokens.
+- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you don't need these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
 
 ## Install
 
@@ -40,7 +44,7 @@ You need macOS 13 or newer and Apple's command line tools (`xcode-select --insta
 bash install.sh
 ```
 
-This builds the app into `~/Applications` and adds Meow's hooks to Claude Code's settings and, if you have it, Codex's (a copy of each file as it was is kept beside it, ending in `.before-meow`). `bash uninstall.sh` removes the app and the hooks.
+This builds the app into `~/Applications` and adds Meow's hooks to Claude Code's settings. If you have Codex, it adds one there too, though that part is untested (a copy of each file as it was is kept beside it, ending in `.before-meow`). `bash uninstall.sh` removes the app and the hooks.
 
 ## Tests
 
