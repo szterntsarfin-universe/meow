@@ -36,17 +36,11 @@ func oneTap() {
     check("one tap: never one of the app's own buttons", at(0, box + [N(button: true, text: "Commit")], apps) == nil && at(1, box, apps) == 3)
 }
 
-/// How often a cat is drawn.
+/// How a working cat's pink moves.
 func catTimes() {
-    func looks(_ t: CatTimes, seconds: Double) -> [Double] {
-        let start = Date(timeIntervalSinceReferenceDate: 1000)
-        return Array(t.entries(from: start, mode: .normal).lazy.map { $0.timeIntervalSince(start) }.prefix { $0 < seconds })
-    }
-    let hop = looks(CatTimes(hops: true), seconds: CatTimes.hopEvery * 5)
-    check("cat: a waiting one is drawn only as it hops", hop.count > 40 && hop.count < 90 && zip(hop, hop.dropFirst()).allSatisfy { $0 < $1 }, "\(hop.count)")
-    let fill = looks(CatTimes(fills: true), seconds: 3.2)
-    check("cat: a working one, a pixel at a time", fill.count > 20 && fill.count < 30, "\(fill.count)")
-    check("cat: a resting one, once", looks(CatTimes(), seconds: 60).count == 1)
+    let steps = CatArt.fillSteps()
+    check("cat: fills and empties a pixel at a time", steps.map(\.level).max() == 13 && steps.first?.level == 0
+        && zip(steps, steps.dropFirst()).allSatisfy { $0.at < $1.at && abs($0.level - $1.level) == 1 }, "\(steps)")
 }
 
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.

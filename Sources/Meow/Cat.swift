@@ -63,8 +63,17 @@ enum CatArt {
 
     /// How many rows of a working cat are pink, from its feet up: it fills and empties, a whole pixel at a time.
     static func level(at time: TimeInterval) -> Int {
-        let part = time.truncatingRemainder(dividingBy: 3.2) / 3.2
+        let part = time.truncatingRemainder(dividingBy: fillEvery) / fillEvery
         return Int(((1 - cos(part * 2 * .pi)) / 2 * 13).rounded())
+    }
+
+    static let fillEvery: TimeInterval = 3.2
+
+    /// When, in one filling and emptying, the pink moves by a pixel, and to where.
+    static func fillSteps() -> [(at: TimeInterval, level: Int)] {
+        var steps: [(at: TimeInterval, level: Int)] = [(0, level(at: 0))]
+        for i in 1..<Int(fillEvery * 100) where level(at: Double(i) / 100) != steps.last!.level { steps.append((Double(i) / 100, level(at: Double(i) / 100))) }
+        return steps
     }
 
     static func draw(_ mood: CatMood, in context: inout GraphicsContext, size: CGSize, level: Int = 0) {
@@ -142,44 +151,120 @@ struct CatView: View {
         let moving = mood == .asks && !still, filling = mood == .working && !still
         GeometryReader { place in
             let side = min(place.size.width, place.size.height)
-            TimelineView(CatTimes(hops: moving, fills: filling)) { timeline in
-                Canvas { context, _ in
-                    // The cat itself stands in the middle of its place; its badge reaches past the edge.
-                    context.translateBy(x: side * (0.125 + 1.5 / 16), y: side * (0.125 + 0.5 / 16))
-                    let time = timeline.date.timeIntervalSinceReferenceDate
-                    if moving {
-                        let t = time.truncatingRemainder(dividingBy: CatTimes.hopEvery)
-                        context.translateBy(x: 0, y: t < 0.4 ? -sin(t / 0.4 * .pi) * side * 0.07 : 0)
-                    }
-                    CatArt.draw(mood, in: &context, size: CGSize(width: side, height: side), level: filling ? CatArt.level(at: time) : 5)
+            Group {
+                if moving || filling {
+                    MovingCat(mood: mood, side: side)
+                } else {
+                    Canvas { context, _ in Self.draw(mood, side: side, level: 5, in: &context) }
                 }
-                .frame(width: side * 1.25, height: side * 1.25)
             }
+            .frame(width: side * 1.25, height: side * 1.25)
             .position(x: place.size.width / 2, y: place.size.height / 2)
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The moments a cat has to be drawn again: only while it hops, and as a working one's pink moves by a pixel.
-/// (Each drawing costs a pass over the whole window, so a cat that stands still asks for none.)
-struct CatTimes: TimelineSchedule {
-    static let hopEvery: TimeInterval = 1.8
-    var hops = false, fills = false
+extension CatView {
+    /// The cat in a place 1.25 times its side: it stands in the middle, and its badge reaches past the edge.
+    static func draw(_ mood: CatMood, side: Double, level: Int, in context: inout GraphicsContext) {
+        context.translateBy(x: side * (0.125 + 1.5 / 16), y: side * (0.125 + 0.5 / 16))
+        CatArt.draw(mood, in: &context, size: CGSize(width: side, height: side), level: level)
+    }
+}
 
-    func entries(from start: Date, mode: TimelineScheduleMode) -> AnyIterator<Date> {
-        var time = start.timeIntervalSinceReferenceDate, first = true
-        return AnyIterator {
-            if first { first = false; return start }
-            if hops {
-                let next = time + 1.0 / 30, part = next.truncatingRemainder(dividingBy: Self.hopEvery)
-                // (One look after the hop, so the cat lands; then nothing until the next.)
-                time = part < 0.4 + 2.0 / 30 ? next : next - part + Self.hopEvery
-            } else if fills {
-                let level = CatArt.level(at: time)
-                repeat { time += 1.0 / 30 } while CatArt.level(at: time) == level
-            } else { return nil }
-            return Date(timeIntervalSinceReferenceDate: time)
+/// A cat that hops or fills, moved by Core Animation from pictures made once: the app does nothing while it plays.
+/// (Drawn anew in SwiftUI, each step cost a layout of the whole list: a fifth of a processor core.)
+private struct MovingCat: NSViewRepresentable {
+    let mood: CatMood
+    let side: Double
+
+    func makeNSView(context: Context) -> MovingCatView { MovingCatView() }
+    func updateNSView(_ view: MovingCatView, context: Context) { view.show(mood, side: side) }
+}
+
+final class MovingCatView: NSView {
+    private let cat = CALayer()
+    private var shown: (mood: CatMood, side: Double, scale: Double)?
+    private var wanted: (mood: CatMood, side: Double)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.masksToBounds = false
+        layer?.addSublayer(cat)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// Clicks and the pointer belong to the row.
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func show(_ mood: CatMood, side: Double) {
+        wanted = (mood, side)
+        guard let window, side > 0 else { return }
+        let scale = Double(window.backingScaleFactor)
+        if let shown, shown == (mood, side, scale) { return }
+        shown = (mood, side, scale)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        cat.removeAllAnimations()
+        cat.contentsScale = scale
+        cat.frame = CGRect(x: 0, y: 0, width: side * 1.25, height: side * 1.25)
+        cat.contents = Self.picture(mood, side: side, level: 5, scale: scale)
+        cat.add(mood == .working ? Self.fill(mood, side: side, scale: scale) : Self.hop(side: side, up: layer?.contentsAreFlipped() == true ? -1 : 1), forKey: "move")
+        CATransaction.commit()
+    }
+
+    // (A layer loses its animations when its window goes away.)
+    override func viewDidMoveToWindow() { again() }
+    override func viewDidChangeBackingProperties() { again() }
+    private func again() {
+        shown = nil
+        if let wanted { show(wanted.mood, side: wanted.side) }
+    }
+
+    /// Every cat keeps the same time, whenever it began.
+    private static func loop(_ animation: CAKeyframeAnimation, every period: Double) -> CAKeyframeAnimation {
+        animation.duration = period
+        animation.repeatCount = .infinity
+        animation.isRemovedOnCompletion = false
+        animation.timeOffset = Date().timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period)
+        return animation
+    }
+
+    private static func fill(_ mood: CatMood, side: Double, scale: Double) -> CAAnimation {
+        let steps = CatArt.fillSteps()
+        let animation = CAKeyframeAnimation(keyPath: "contents")
+        animation.calculationMode = .discrete
+        animation.values = steps.map { picture(mood, side: side, level: $0.level, scale: scale) as Any }
+        animation.keyTimes = (steps.map { NSNumber(value: $0.at / CatArt.fillEvery) }) + [1]
+        return loop(animation, every: CatArt.fillEvery)
+    }
+
+    private static func hop(side: Double, up: Double) -> CAAnimation {
+        let animation = CAKeyframeAnimation(keyPath: "transform.translation.y")
+        let frames = 12, every = 1.8, long = 0.4
+        var heights: [Double] = [], times: [NSNumber] = []
+        for i in 0...frames {
+            let part = Double(i) / Double(frames)
+            heights.append(sin(part * Double.pi) * side * 0.07 * up)
+            times.append(NSNumber(value: part * long / every))
         }
+        animation.values = heights + [0]
+        animation.keyTimes = times + [1]
+        return loop(animation, every: every)
+    }
+
+    private static var pictures: [String: CGImage] = [:]
+    private static func picture(_ mood: CatMood, side: Double, level: Int, scale: Double) -> CGImage? {
+        let key = "\(mood) \(side) \(level) \(scale)"
+        if let made = pictures[key] { return made }
+        let renderer = ImageRenderer(content: Canvas { context, _ in CatView.draw(mood, side: side, level: level, in: &context) }
+            .frame(width: side * 1.25, height: side * 1.25))
+        renderer.scale = scale
+        let made = renderer.cgImage
+        if pictures.count > 200 { pictures = [:] }
+        pictures[key] = made
+        return made
     }
 }
