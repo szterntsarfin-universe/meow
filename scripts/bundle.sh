@@ -72,5 +72,6 @@ $UPDATES
 PLIST
 # Signed for this Mac only ("ad hoc"); release.sh signs it again with a Developer ID when there is one.
 # (Sparkle comes signed by its makers; the app's own signature is made around it.)
-codesign --force --sign - "$APP" >/dev/null 2>&1 || true
+# (With this Mac's own certificate when there is one: see local-signing.sh.)
+bash scripts/local-signing.sh --sign "$APP" >/dev/null 2>&1 || codesign --force --sign - "$APP" >/dev/null 2>&1 || true
 touch "$APP" # so Finder and System Settings pick up the icon

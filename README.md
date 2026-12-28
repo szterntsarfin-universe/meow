@@ -30,7 +30,7 @@ The optional parts are in **Set Up Meow...**, in the menu bar. Only Claude Code 
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
 - What Meow reads stays on your Mac, and it uses no Claude tokens. The Chrome extension asks claude.ai, as the page itself does, for your account's email and the titles of your recent chats, and gives them only to Meow.
-- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to see the state of Claude's windows, to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither chats nor these answers. Installing Meow again turns it off.
+- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to see the state of Claude's windows, to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither chats nor these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
 
 ## Install
 
