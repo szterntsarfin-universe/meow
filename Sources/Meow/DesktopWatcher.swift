@@ -98,10 +98,12 @@ final class DesktopWatcher {
         scheduleScan(after: 0)
     }
 
-    func setEnabled(_ on: Bool) {
+    /// `asked`: the user turned it on just now, so the switch may be asked for. (At launch nothing opens by itself: the
+    /// panel's row says what is missing.)
+    func setEnabled(_ on: Bool, asked: Bool = true) {
         enabled = on
         if on {
-            attachIfPossible(prompt: true)
+            attachIfPossible(prompt: asked)
         } else {
             detachAll()
             stopPermissionWait()
@@ -117,51 +119,74 @@ final class DesktopWatcher {
         }
     }
 
-    /// While waiting for the switch: check every 2 seconds, for up to 3 minutes, then connect by itself.
+    /// Whether macOS lets Meow read windows, and how Meow's own entry is taken out of that list. (The tests have their own.)
+    static var trusted: () -> Bool = { AXIsProcessTrusted() }
+    static var forgetSwitch: () -> Void = {
+        guard !Config.isolated, !AXIsProcessTrusted(), let id = Bundle.main.bundleIdentifier else { return }
+        let reset = Process()
+        reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        reset.arguments = ["reset", "Accessibility", id]
+        try? reset.run()
+        reset.waitUntilExit()
+    }
+    /// How long after the switch was asked for it counts as stuck.
+    static var patience: TimeInterval = 30
+    /// The switch was asked for a while ago and still doesn't work: it is off, or on for an older copy of Meow (macOS
+    /// shows that as on).
+    private(set) var stuck = false
+    private var askedAt: Date?
+
+    /// While the switch is missing: check every 2 seconds, then connect by itself, however long it takes.
     private func startPermissionWait() {
         guard permissionWait == nil else { return }
-        var ticks = 0
         permissionWait = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
-            ticks += 1
-            if AXIsProcessTrusted() {
+            if Self.trusted() {
                 self.stopPermissionWait()
                 self.onPermissionChange?(false)
                 self.attachIfPossible(prompt: false)
-            } else if ticks >= 90 {
-                self.stopPermissionWait() // the panel's "Allow" row stays; clicking it starts waiting again
+            } else if !self.stuck, let asked = self.askedAt, Date().timeIntervalSince(asked) > Self.patience {
+                self.stuck = true
+                self.onPermissionChange?(true)
             }
         }
+        permissionWait?.tolerance = 0.5
     }
 
     private func stopPermissionWait() {
         permissionWait?.invalidate()
         permissionWait = nil
+        stuck = false
+        askedAt = nil
     }
 
-    /// From the panel's "Allow" row.
+    /// From the panel's "Allow" row. Stuck, Meow's old entry goes first, so the switch comes back for this copy.
     func requestPermission() {
-        Self.openAccessibilitySettings()
+        if stuck { Self.forgetSwitch() }
+        stuck = false
+        askForSwitch()
+        onPermissionChange?(true)
+    }
+
+    /// Puts Meow in the Accessibility list (switched off) and opens that list, so only the switch is left to turn on.
+    private func askForSwitch() {
+        askedAt = Date()
         startPermissionWait()
+        guard !Config.isolated else { return }
+        _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary)
+        Self.openAccessibilitySettings()
     }
 
     // MARK: - Connecting to the app
 
     private func attachIfPossible(prompt: Bool) {
         guard enabled else { return }
-        // Asking once puts Meow in the Accessibility list (switched off); then we open that list
-        // so only the switch is left to turn on, and connect by ourselves as soon as it is.
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: false] as CFDictionary
-        guard AXIsProcessTrustedWithOptions(options) else {
+        guard Self.trusted() else {
             onPermissionChange?(true)
-            if prompt {
-                let ask = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-                _ = AXIsProcessTrustedWithOptions(ask)
-                Self.openAccessibilitySettings()
-                startPermissionWait()
-            }
+            if prompt { askForSwitch() } else { startPermissionWait() }
             return
         }
+        stopPermissionWait()
         onPermissionChange?(false)
         // Connect to every running copy of the Claude app that isn't connected yet.
         for app in NSRunningApplication.runningApplications(withBundleIdentifier: Self.bundleID)

@@ -221,6 +221,9 @@ final class SessionStore: ObservableObject {
         didSet { onChange?() }
     }
 
+    /// The switch was asked for a while ago and still doesn't work (see `DesktopWatcher.stuck`).
+    @Published private(set) var desktopSwitchStuck = false
+
     /// Experimental: follow regular chats in the Claude desktop app (needs Accessibility permission).
     /// On by itself once Meow may read windows (the Accessibility switch is on), unless it was turned off.
     @Published var watchDesktop: Bool = UserDefaults.standard.bool(forKey: "watchDesktop") || SessionStore.mayWatchDesktop {
@@ -287,9 +290,12 @@ final class SessionStore: ObservableObject {
         checkSharedFolders()
         desktopWatcher = DesktopWatcher(store: self)
         desktopWatcher?.onPermissionChange = { [weak self] needs in
-            if self?.desktopNeedsPermission != needs { self?.desktopNeedsPermission = needs }
+            guard let self else { return }
+            let stuck = needs && self.desktopWatcher?.stuck == true
+            if self.desktopSwitchStuck != stuck { self.desktopSwitchStuck = stuck }
+            if self.desktopNeedsPermission != needs { self.desktopNeedsPermission = needs }
         }
-        if watchDesktop { desktopWatcher?.setEnabled(true) }
+        if watchDesktop { desktopWatcher?.setEnabled(true, asked: false) }
         editorWatcher = EditorWatcher(store: self)
         editorWatcher?.setEnabled(watchDesktop)
         chatGPTWatcher = ChatGPTWatcher(maxAge: reach.age) { [weak self] in self?.applyChatGPT($0) }

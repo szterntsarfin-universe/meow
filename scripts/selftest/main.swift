@@ -97,6 +97,29 @@ func lastMessages() {
     check("last message: plain words, no links to click", String(shown.characters) == "Title\n•  a file is new" && shown.runs.allSatisfy { $0.link == nil }, String(shown.characters))
 }
 
+/// The Accessibility switch: noticed whenever it comes, and a stuck one can be cleared.
+func theSwitch() {
+    let was = (DesktopWatcher.trusted, DesktopWatcher.forgetSwitch, DesktopWatcher.patience)
+    defer { (DesktopWatcher.trusted, DesktopWatcher.forgetSwitch, DesktopWatcher.patience) = was }
+    var on = false, forgot = 0
+    var said: [Bool] = []
+    DesktopWatcher.trusted = { on }; DesktopWatcher.forgetSwitch = { forgot += 1 }; DesktopWatcher.patience = 0
+    func wait(_ s: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(s)) }
+    let watcher = DesktopWatcher(store: SessionStore())
+    // (Off again as soon as it is allowed: the test reads nobody's windows.)
+    watcher.onPermissionChange = { [weak watcher] needs in said.append(needs); if !needs, on { on = false; watcher?.setEnabled(false) } }
+    watcher.setEnabled(true, asked: false); wait(2.8)
+    check("switch: at launch it is only said to be missing", said == [true] && !watcher.stuck, "\(said)")
+    watcher.requestPermission()
+    check("switch: asking does not clear an entry that may be fine", forgot == 0)
+    wait(2.8)
+    check("switch: asked for and still not working: stuck", watcher.stuck)
+    watcher.requestPermission()
+    check("switch: Fix clears the old entry once", forgot == 1 && !watcher.stuck)
+    said = []; on = true; wait(2.8)
+    check("switch: noticed by itself when it comes", said.contains(false), "\(said)")
+}
+
 /// Dot, the ChatGPT app's agent, as the app's log tells of it.
 func dotLog() {
     let root = URL(fileURLWithPath: Config.home + "/dotlog"), day = root.appendingPathComponent("2026/12/28")
@@ -211,7 +234,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); theSwitch(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }
@@ -575,6 +598,13 @@ func rules() {
             view.frame = NSRect(x: 0, y: 0, width: 96, height: 96)
             let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.contentView = view; await pause(0.1); shot("fill-\(i)", w)
+        }
+
+        for stuck in [false, true] {
+            let view = NSHostingView(rootView: SessionList.switchCard(stuck: stuck, bare: false) {}.frame(width: 344).background(Theme.panel))
+            view.frame = NSRect(x: 0, y: 0, width: 344, height: Metrics.card)
+            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.contentView = view; await pause(0.1); shot("switch-\(stuck ? "stuck" : "off")", w)
         }
 
         // Looks

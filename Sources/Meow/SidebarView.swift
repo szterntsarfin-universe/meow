@@ -149,7 +149,7 @@ struct SessionList: View {
             }
 
             if store.desktopNeedsPermission {
-                PermissionCard(bare: compact) { store.requestDesktopPermission() }
+                Self.switchCard(stuck: store.desktopSwitchStuck, bare: compact) { store.requestDesktopPermission() }
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.top, Metrics.cardTop)
             }
@@ -176,6 +176,17 @@ struct SessionList: View {
         .modifier(Surface(shape: shape, outline: Theme.violetText.opacity(0.18),
                           shadow: compact ? (0.3, 9, 4) : (0.34, 12, 6)))
         .contextMenu { WidgetMenu(store: store, controller: controller) }
+    }
+
+    /// The row that asks for the Accessibility switch; stuck, it offers to clear Meow's old entry first.
+    static func switchCard(stuck: Bool, bare: Bool, action: @escaping () -> Void) -> PermissionCard {
+        var card = PermissionCard(bare: bare, action: action)
+        if stuck {
+            card.title = "Switch on, but not working?"
+            card.detail = "Press Fix, then turn Meow on again"
+            card.button = "Fix"
+        }
+        return card
     }
 
     /// Goes to a session. A search has then done its work: it ends, so the list can close again.
