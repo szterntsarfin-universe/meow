@@ -40,7 +40,8 @@ struct ToolInput: Decodable, Hashable {
                             "address_comments": "Address the comments", "resolve_conflicts": "Resolve the conflicts", "verify": "Verify it",
                             "archive": "Archive the session", "new_session": "Start a new session"]
         var answer: EndQuestion.Answer? {
-            (action.flatMap { Self.words[$0] } ?? label).map { EndQuestion.Answer(label: $0, note: line ?? "") }
+            let apps = action.flatMap { Self.words[$0] }
+            return (apps ?? label).map { EndQuestion.Answer(label: $0, note: line ?? "", isApps: apps != nil) }
         }
     }
     private struct Lenient<T: Decodable>: Decodable {

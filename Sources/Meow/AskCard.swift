@@ -13,6 +13,10 @@ struct AskCard: View {
     let more: Int
     let center: AskCenter
     let openClaude: () -> Void
+    /// Whether the answers to a question at the end of a turn can be given here: yes, once macOS allows it, or not.
+    enum Tap { case on, off, never }
+    var oneTap = Tap.never
+    var answerThere: (EndQuestion.Answer) -> Void = { _ in }
 
     @State private var step = 0
     @State private var picked: [Int: Set<String>] = [:]
@@ -115,8 +119,8 @@ struct AskCard: View {
 
     // MARK: Only to open
 
-    /// Like the box in Claude: what was done, the question, its answers. They are plain lines, not buttons: the
-    /// answer is given there.
+    /// Like the box in Claude: what was done, the question, its answers. The answers are buttons when Meow can press
+    /// the box's own (see `OneTap`), else plain lines: the answer is given there.
     @ViewBuilder private func elsewhere(_ q: EndQuestion, _ inClaude: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             if !q.recap.isEmpty {
@@ -126,26 +130,82 @@ struct AskCard: View {
             Text(q.text).font(.system(size: 17, weight: .semibold)).foregroundColor(.white)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        if !q.answers.isEmpty {
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(q.answers.enumerated()), id: \.offset) { i, answer in
-                    if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(answer.label).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.chipText)
-                        if !answer.note.isEmpty {
-                            Text(answer.note).font(.system(size: 12)).foregroundColor(Theme.secondary)
+        if oneTap == .on, !q.answers.isEmpty {
+            answers(q)
+            link("Write my own answer in Claude", openClaude)
+        } else {
+            if !q.answers.isEmpty { lines(q) }
+            CardButton(inClaude ? "Answer in Claude" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
+            if oneTap == .off, !q.answers.isEmpty { link("Answer from here: allow it in System Settings", OneTap.requestPermission) }
+        }
+    }
+
+    @ViewBuilder private func answers(_ q: EndQuestion) -> some View {
+        if q.answers.count <= 2, q.answers.allSatisfy({ $0.note.isEmpty }) {
+            let buttons = ForEach(Array(q.answers.enumerated()), id: \.offset) { i, one in
+                CardButton(one.label, i == 0 ? .main : .plain) { answer(one) }
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { buttons }
+                VStack(alignment: .leading, spacing: 8) { buttons }
+            }
+            .disabled(!armed)
+        } else {
+            VStack(spacing: 8) {
+                ForEach(Array(q.answers.enumerated()), id: \.offset) { i, one in
+                    Button { answer(one) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(one.label).font(.system(size: 13, weight: .semibold)).foregroundColor(.white)
+                            if !one.note.isEmpty {
+                                Text(one.note).font(.system(size: 12)).foregroundColor(i == 0 ? Color(hex: 0xE6E0FF) : Theme.secondary)
+                            }
                         }
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(i == 0 ? Theme.violetFill : Color(hex: 0x262133)))
+                        .contentShape(Rectangle())
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 9)
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(.leading, 14)
-            .overlay(alignment: .leading) { Capsule().fill(Theme.violetFill).frame(width: 3) }
-            .accessibilityElement(children: .combine)
+            .disabled(!armed)
         }
-        CardButton(inClaude ? "Answer in Claude" : "Open session", .main, symbol: "arrow.up.right", action: openClaude)
+    }
+
+    private func answer(_ one: EndQuestion.Answer) {
+        if armed { answerThere(one) }
+    }
+
+    private func lines(_ q: EndQuestion) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(q.answers.enumerated()), id: \.offset) { i, one in
+                if i > 0 { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(one.label).font(.system(size: 13, weight: .medium)).foregroundColor(Theme.chipText)
+                    if !one.note.isEmpty {
+                        Text(one.note).font(.system(size: 12)).foregroundColor(Theme.secondary)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 9)
+            }
+        }
+        .padding(.leading, 14)
+        .overlay(alignment: .leading) { Capsule().fill(Theme.violetFill).frame(width: 3) }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func link(_ title: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Text(title).font(.system(size: 12, weight: .medium))
+                Image(systemName: "arrow.up.right").font(.system(size: 10, weight: .bold)).accessibilityHidden(true)
+            }
+            .foregroundColor(Color(hex: 0xCDBFFF)).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 
     // MARK: Questions
@@ -254,6 +314,9 @@ struct AskWindowView: View {
     @ObservedObject var center: AskCenter
     @ObservedObject var store: SessionStore
     let open: (PendingAsk) -> Void
+    let answer: (PendingAsk, EndQuestion.Answer) -> Void
+    /// (The tests show the card both ways.)
+    static var allowed: () -> Bool = { OneTap.allowed }
     let sized: (CGSize) -> Void
 
     var body: some View {
@@ -262,7 +325,9 @@ struct AskWindowView: View {
             if let ask = center.card {
                 let session = store.sessions.first { $0.id == ask.sessionID }
                 AskCard(ask: ask, session: session?.shownTitle ?? "A session", place: session?.sourceLabel ?? "",
-                        more: center.asks.filter { $0.sessionID == ask.sessionID }.count - 1, center: center, openClaude: { open(ask) })
+                        more: center.asks.filter { $0.sessionID == ask.sessionID }.count - 1, center: center, openClaude: { open(ask) },
+                        oneTap: session.flatMap(OneTap.appID) == nil ? .never : Self.allowed() ? .on : .off,
+                        answerThere: { answer(ask, $0) })
                     .id(ask.id)
                     .background(GeometryReader { geo in
                         Color.clear.onAppear { sized(geo.size) }.onChange(of: geo.size) { sized($0) }

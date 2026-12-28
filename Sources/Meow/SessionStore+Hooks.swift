@@ -5,6 +5,8 @@ struct EndQuestion: Equatable {
     struct Answer: Hashable {
         let label: String
         var note = ""
+        /// One of the app's own buttons (Commit…): its exact words there are not known here.
+        var isApps = false
     }
     let text: String
     /// What Claude says it did, and the answers it offers, when the question came in the Claude app's box.

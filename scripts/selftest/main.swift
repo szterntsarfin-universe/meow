@@ -11,6 +11,26 @@ func check(_ what: String, _ ok: Bool, _ note: String = "") {
     print("\(ok ? "PASS" : "FAIL") \(what)\(ok || note.isEmpty ? "" : ": \(note)")")
 }
 
+/// Which button Meow would press in Claude's window (`OneTap`).
+func oneTap() {
+    typealias N = OneTap.Node
+    let q = EndQuestion(text: "Post these six comments in Jira?", answers: [.init(label: "Post all six"), .init(label: "Leave 321 open", note: "The other five close.")])
+    let head = [N(button: true, text: "Post all six"), N(button: false, text: "Post these six comments"), N(button: false, text: "Six are drafted.")]
+    let box = [N(button: false, text: "Post these "), N(button: false, text: "six comments in Jira?"), N(button: true, text: "Dismiss"),
+               N(button: true, text: "Post all six \u{2318}\u{23CE}"), N(button: true, text: "Leave 321 open The other five close.")]
+    let tail = [N(button: true, text: "Send"), N(button: false, text: "Opus")]
+    func at(_ i: Int, _ nodes: [N], _ of: EndQuestion? = nil) -> Int? { OneTap.button(for: (of ?? q).answers[i], of: of ?? q, in: nodes) }
+    check("one tap: finds each button of the box", at(0, head + box + tail) == 6 && at(1, head + box + tail) == 7)
+    check("one tap: not without the question", at(0, head + tail) == nil && at(0, [box[3], box[4]]) == nil)
+    check("one tap: not for another question", at(0, [N(button: false, text: "Post these six comments in Slack?")] + box[2...]) == nil)
+    check("one tap: not when an answer is missing", at(0, Array(box.dropLast()) + tail) == nil)
+    check("one tap: not when two buttons fit", at(0, box + [N(button: true, text: "Post all six")]) == nil)
+    check("one tap: not a button that says more", at(0, [box[0], box[1], N(button: true, text: "Post all six now"), box[4]]) == nil)
+    check("one tap: the last box, when the same was asked before", at(0, box + box) == 8)
+    let apps = EndQuestion(text: q.text, answers: [.init(label: "Commit", isApps: true), .init(label: "Post all six")])
+    check("one tap: never one of the app's own buttons", at(0, box + [N(button: true, text: "Commit")], apps) == nil && at(1, box, apps) == 3)
+}
+
 func rules() {
     let home = Config.home + "/work"
     try? FileManager.default.createDirectory(atPath: home, withIntermediateDirectories: true)
@@ -66,7 +86,7 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else {
-                rules()
+                rules(); oneTap()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }
@@ -330,7 +350,27 @@ func rules() {
             && find("The strip and", in: panel.askPanel) != nil && find("Answer in Claude", in: panel.askPanel) != nil
             && panel.asks.card?.kind == .elsewhere(EndQuestion(text: "Which logo should Meow use?", recap: "The strip and the cards are ready. The logo is still a sketch.",
                                                                answers: [.init(label: "The paw", note: "Pink, and unlike the session cats."),
-                                                                         .init(label: "The cat", note: "Same as the sessions."), .init(label: "Commit")]), inClaude: true))
+                                                                         .init(label: "The cat", note: "Same as the sessions."), .init(label: "Commit", isApps: true)]), inClaude: true))
+        // The same card where Meow may press the box's own buttons, and where it could once macOS allows it
+        if let q = store.endQuestions["s3"], var there = store.sessions.first(where: { $0.id == "s3" }) {
+            there.url = SessionStore.desktopSessionLink + "local_1a-2b"
+            check("a Code session of the Claude app has its id there", OneTap.appID(there) == "local_1a-2b" && OneTap.appID(store.sessions.first { $0.id == "s3" }!) == nil)
+            let two = EndQuestion(text: "Post the comments and close the tickets?", recap: "Six comments are drafted.", answers: [.init(label: "Post and close all"), .init(label: "Leave one open")])
+            var given: [String] = []
+            for (name, question, tap) in [("tap-rows", q, AskCard.Tap.on), ("tap-two", two, .on), ("tap-off", q, .off)] {
+                let ask = PendingAsk(id: UUID(), sessionID: "s3", kind: .elsewhere(question, inClaude: true), said: "", input: Data(), tool: "")
+                let host = NSHostingView(rootView: AskCard(ask: ask, session: "Session number 3", place: "Claude app", more: 0, center: panel.asks,
+                                                           openClaude: { given.append("open") }, oneTap: tap, answerThere: { given.append($0.label) }))
+                let w = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize), styleMask: .borderless, backing: .buffered, defer: false)
+                w.isReleasedWhenClosed = false; w.contentView = host; w.orderFrontRegardless()
+                await pause(0.2)
+                if name == "tap-rows" { press("The cat", in: w); await pause(0.1); check("a card that just came up takes no answer", given.isEmpty) }
+                await pause(0.7); shot(name, w)
+                press(name == "tap-two" ? "Leave one open" : "The cat", in: w); await pause(0.1)
+                w.close()
+            }
+            check("a tap gives that answer, and plain lines give none", given == ["The cat", "Leave one open"], "\(given)")
+        }
         event("UserPromptSubmit", "s3", ["prompt": "The paw"]); await pause(0.4)
         check("answered in Claude: the card goes and it works", !panel.askPanel.isVisible && status("s3") == .thinking)
         event("Stop", "s3", ["last_assistant_message": "The paw is in."])
