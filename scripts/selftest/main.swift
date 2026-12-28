@@ -576,6 +576,12 @@ func rules() {
         if let w = NSApp.windows.first(where: { $0.isVisible && $0.frame.width < 90 }) { shot("minimized", w) }
         run = ask("Bash", ["command": "git status", "description": "See what changed"]); await pause(0.8)
         check("minimized: no card by itself", !panel.askPanel.isVisible)
+        // (What the mouse coming onto the paw does.)
+        panel.pointerOnPaw(true); await pause(0.6)
+        check("minimized: the mouse on the paw opens nothing", !panel.expanded && panel.style == .button)
+        panel.keepListOpen = true; await pause(0.6)
+        check("minimized: Always Open opens nothing either", !panel.expanded)
+        panel.keepListOpen = false; panel.pointerOnPaw(false)
         await open("s1")
         check("its card shows beside the list", panel.askPanel.isVisible && !panel.askPanel.frame.intersects(panel.listRect) && !panel.askPanel.frame.intersects(panel.circleRect), "\(panel.askPanel.frame)")
         _ = press("Allow once"); r = await result(run)

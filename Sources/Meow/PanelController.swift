@@ -156,6 +156,8 @@ final class PanelController: ObservableObject {
     private var justMounted = false
     /// Only the list's column of icons shows.
     var compact: Bool { style == .strip && !stripOpen }
+    /// "Always Open" is about the strip: minimized, Meow stays one paw until it is tapped.
+    private var alwaysOpen: Bool { keepListOpen && style == .strip }
     private var pointerWatch: [Any] = []
     private var pointerPoll: Timer?
     /// Height of the scrolling part of the list.
@@ -170,7 +172,7 @@ final class PanelController: ObservableObject {
         didSet {
             guard keepListOpen != oldValue else { return }
             UserDefaults.standard.set(keepListOpen, forKey: "keepListOpen")
-            if keepListOpen { setExpanded(true) } else { hoverChanged() }
+            if alwaysOpen { setExpanded(true) } else { hoverChanged() }
         }
     }
     /// What stays on screen: the side strip (an icon per session, at the screen's edge) or the round button.
@@ -283,9 +285,7 @@ final class PanelController: ObservableObject {
         buttonHost.sizingOptions = []
         buttonHost.hoverInset = Metrics.badgeRoom
         buttonHost.onHover = { [weak self] inside in
-            guard let self, self.style == .button else { return }
-            self.overButton = inside
-            self.hoverChanged()
+            self?.pointerOnPaw(inside)
         }
         panel.contentView = buttonHost
 
@@ -413,7 +413,7 @@ final class PanelController: ObservableObject {
         layout()
         if widgetShown {
             widgetWindow.orderFrontRegardless()
-            if keepListOpen { DispatchQueue.main.async { [weak self] in self?.setExpanded(true) } }
+            if alwaysOpen { DispatchQueue.main.async { [weak self] in self?.setExpanded(true) } }
         }
     }
 
@@ -467,7 +467,7 @@ final class PanelController: ObservableObject {
             layout()
             placeAsk()
             widgetWindow.orderFrontRegardless()
-            if keepListOpen { setExpanded(true) }
+            if alwaysOpen { setExpanded(true) }
         } else {
             dragging = false
             listDragStart = nil
@@ -495,9 +495,17 @@ final class PanelController: ObservableObject {
 
     // MARK: - Opening and closing the list
 
+    /// The mouse came onto the minimized paw, or left it.
+    func pointerOnPaw(_ inside: Bool) {
+        guard style == .button else { return }
+        overButton = inside
+        hoverChanged()
+    }
+
     func hoverChanged() {
         if dragging { return }
-        if overButton || overList || keepListOpen {
+        // (Minimized, the mouse on the paw opens nothing, it only keeps open what a click or a shortcut opened.)
+        if overList || alwaysOpen || (overButton && (style == .strip || expanded)) {
             collapseWork?.cancel()
             collapseWork = nil
             setExpanded(true)
@@ -521,7 +529,7 @@ final class PanelController: ObservableObject {
         layout()
         keysFollowList()
         // The search was just cleared with the mouse already away: close as if it had left now.
-        if expanded, !keepListOpen, store.query.isEmpty, !overButton, !overList, collapseWork == nil { hoverChanged() }
+        if expanded, !alwaysOpen, store.query.isEmpty, !overButton, !overList, collapseWork == nil { hoverChanged() }
     }
 
     func setExpanded(_ value: Bool, animated: Bool = true) {
@@ -893,7 +901,7 @@ final class PanelController: ObservableObject {
             if style == .strip { stripTop = min(max((circleRect.maxY - visible.minY) / max(visible.height, 1), 0), 1) }
         }
         layout()
-        if keepListOpen { setExpanded(true) }
+        if alwaysOpen { setExpanded(true) }
     }
 
     private static func id(of screen: NSScreen) -> UInt32? {
