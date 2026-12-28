@@ -75,6 +75,9 @@ final class DotLog {
         case "client.pubsub_received":
             // Your own message comes back as "success" without a reply's length; what others wrote is "unmatched".
             if outcome == "unmatched" || Int(field("replyTextCharacters", line) ?? "") != nil { answered(room, at: at) }
+        case "client.first_response":
+            // Any answer, one without text (a reaction) too. (Its "timeout" is said even when an answer came.)
+            if outcome == "success" { answered(room, at: at) }
         default: break
         }
     }
