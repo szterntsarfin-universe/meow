@@ -483,8 +483,7 @@ final class DesktopWatcher {
                 pieces.append(Piece(text: text, parent: parent))
             }
             if role == kAXButtonRole {
-                let label = [string(el, kAXDescriptionAttribute), string(el, kAXTitleAttribute)]
-                    .compactMap { $0 }.joined(separator: " ").trimmingCharacters(in: .whitespaces)
+                let label = Self.buttonLabel(string(el, kAXDescriptionAttribute), string(el, kAXTitleAttribute))
                 if isChat { pieces.append(Piece(text: label, parent: parent, button: true)) }
                 if label.range(of: #"\b(stop|interrupt)\b"#, options: [.regularExpression, .caseInsensitive]) != nil { stop = true }
                 let range = NSRange(label.startIndex..., in: label)
@@ -515,6 +514,12 @@ final class DesktopWatcher {
         return Reading(pid: pid, window: window, url: url(web), title: rawTitle, stop: stop, approval: approval,
                        links: links, question: stop ? nil : Self.question(endingReplyIn: pieces),
                        outline: Self.outline(pieces), focused: focused)
+    }
+
+    /// A button's name. The Claude app gives many buttons the same description and title: that is one name.
+    static func buttonLabel(_ description: String?, _ title: String?) -> String {
+        let names = [description, title].compactMap { $0?.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return names.count == 2 && names[0].caseInsensitiveCompare(names[1]) == .orderedSame ? names[0] : names.joined(separator: " ")
     }
 
     /// One text or button of a page; `parent` tells which ones are one paragraph.

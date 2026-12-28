@@ -58,7 +58,10 @@ func addresses() {
 /// A chat's reply that ends with a question waits for the user.
 func chatQuestions() {
     typealias P = DesktopWatcher.Piece
-    let row = ["Copy", "Give positive feedback", "Give negative feedback", "Retry"].map { P(text: $0, parent: 9, button: true) }
+    // (As the Claude app shows them: the same description and title.)
+    let row = ["Copy", "Read aloud", "Retry"].map { P(text: DesktopWatcher.buttonLabel($0, $0), parent: 9, button: true) }
+    check("chat: a button named twice has one name", DesktopWatcher.buttonLabel("Allow once", "Allow once ") == "Allow once"
+        && DesktopWatcher.buttonLabel("Stop", nil) == "Stop" && DesktopWatcher.buttonLabel("Close", "Side panel") == "Close Side panel")
     let after = [P(text: "Claude is AI and can make mistakes. OK?", parent: 12), P(text: "Send", parent: 13, button: true)]
     func ends(_ said: [P]) -> String? { DesktopWatcher.question(endingReplyIn: said + row + after) }
     check("chat: ends with a question", ends([P(text: "Here it is.", parent: 1), P(text: "Which one, ", parent: 2), P(text: "A", parent: 2), P(text: " or B?", parent: 2)]) == "Which one, A or B?")
