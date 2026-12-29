@@ -44,13 +44,18 @@ enum MenuEntries {
         ]
     }
 
-    /// The last items: set up, update (only when there is a new version), quit.
-    static func end(updates: Bool) -> [MenuEntry] {
-        var entries = [MenuEntry(title: "Set Up Meow…", symbol: "checklist", action: .setUp)]
-        if updates {
-            entries.append(MenuEntry(title: "Update Meow…", symbol: "arrow.down.circle", action: .update))
-        }
-        entries.append(MenuEntry(title: "Quit Meow", symbol: "power", action: .quit, key: "q", modifiers: .command))
-        return entries
+    /// Which Meow this is, and whether there is a newer one: then a click on it offers the update.
+    /// `heard`: GitHub was asked, and answered. (Until then it does not say "up to date".)
+    static func version(_ installed: Int, news: Int?, heard: Bool) -> MenuEntry {
+        MenuEntry(title: news.map { "Meow \(installed) \u{00B7} Update to \($0)…" } ?? "Meow \(installed)" + (heard ? " \u{00B7} Up to date" : ""),
+                  symbol: news == nil ? "pawprint" : "arrow.down.circle", action: .update, enabled: news != nil)
+    }
+
+    /// The last items: set up, quit.
+    static func end() -> [MenuEntry] {
+        [
+            MenuEntry(title: "Set Up Meow…", symbol: "checklist", action: .setUp),
+            MenuEntry(title: "Quit Meow", symbol: "power", action: .quit, key: "q", modifiers: .command),
+        ]
     }
 }

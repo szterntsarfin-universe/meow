@@ -1,7 +1,8 @@
 import AppKit
 import SwiftUI
 
-/// New versions of Meow. It reads WHATS-NEW.md on Meow's GitHub page when it starts and once a day; when that names
+/// New versions of Meow. It reads WHATS-NEW.md on Meow's GitHub page when it starts and once a day
+/// (unless "Check for New Versions" is off); when that names
 /// a higher version than this one, a row under the list says so. Nothing is downloaded before the user presses Update.
 /// Then the new version is downloaded and built beside the old one, which stays until the build is done.
 final class Updates {
@@ -30,7 +31,7 @@ final class Updates {
 
     private(set) static var shared: Updates?
     /// The version number this app was built with. Nil in a bare build (the tests).
-    static var installed: Int? { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { Int($0) } }
+    static var installed = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String).flatMap { Int($0) }
 
     private let store: SessionStore
     private let source: Source
@@ -74,6 +75,7 @@ final class Updates {
     // MARK: - Looking
 
     func check() {
+        guard store.checksUpdates else { return }
         checked = Date()
         var request = URLRequest(url: source.news, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
         request.setValue("Meow", forHTTPHeaderField: "User-Agent") // (nothing about the Mac or its user)
@@ -85,7 +87,8 @@ final class Updates {
     }
 
     func heard(_ text: String) {
-        guard store.update != .working else { return }
+        guard store.checksUpdates, store.update != .working else { return } // (switched off while it asked)
+        store.updateHeard = true
         guard let news = Self.news(in: text, after: mine) else { return store.update = .none }
         if store.update.news != news { store.update = .ready(news) }
     }

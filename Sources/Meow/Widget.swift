@@ -121,7 +121,12 @@ struct WidgetMenu: View {
             }
         }
         Divider()
-        ForEach(MenuEntries.end(updates: store.update.news != nil), id: \.title) { item($0) }
+        if let installed = Updates.installed {
+            item(MenuEntries.version(installed, news: store.update.news?.version, heard: store.updateHeard))
+            Toggle(isOn: $store.checksUpdates) { Label("Check for New Versions", systemImage: "arrow.triangle.2.circlepath") }
+            Divider()
+        }
+        ForEach(MenuEntries.end(), id: \.title) { item($0) }
     }
 
     /// One of the items both menus share (`MenuEntries`).

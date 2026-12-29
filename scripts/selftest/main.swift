@@ -81,12 +81,40 @@ func updates() {
     it.heard(text)
     check("update: a new version shows its row", store.showsUpdate && store.update.news?.version == 12)
     store.skippedUpdate = 12
-    check("update: Not Now takes the row away, the menu keeps it", !store.showsUpdate && MenuEntries.end(updates: store.update.news != nil).contains { $0.action == .update })
+    check("update: Not Now takes the row away, the menu keeps it", !store.showsUpdate && MenuEntries.version(3, news: store.update.news?.version, heard: true).enabled)
     it.heard(text + "\n## 13\n- Thirteen")
     check("update: the next version shows again", store.showsUpdate)
     store.update = .working; it.heard(text)
     check("update: one under way is left alone", store.update == .working && store.showsUpdate)
-    store.skippedUpdate = 0
+    store.skippedUpdate = 0; store.update = .none
+    func line(_ news: Int?, _ heard: Bool) -> String { MenuEntries.version(3, news: news, heard: heard).title }
+    check("version: the menu says which, and what is known", [line(nil, false), line(nil, true), line(4, true)] == ["Meow 3", "Meow 3 \u{00B7} Up to date", "Meow 3 \u{00B7} Update to 4…"])
+}
+
+/// "Check for New Versions": off, Meow asks nobody. (Asked here: a file of the test's own.) And the menu bar's menu.
+@MainActor func updateSwitch(_ panel: PanelController) async {
+    let store = panel.store
+    let page = FileManager.default.temporaryDirectory.appendingPathComponent("news-\(UUID().uuidString).md")
+    try? "## 12\n- Twelve".write(to: page, atomically: true, encoding: .utf8); defer { try? FileManager.default.removeItem(at: page) }
+    let asks = Updates(store: store, source: .init(news: page, code: page), mine: 3)
+    func wait() async { try? await Task.sleep(nanoseconds: 700_000_000) }
+    store.checksUpdates = false; asks.check(); await wait()
+    check("switch off: it does not ask", store.update == .none && !store.updateHeard)
+    asks.heard("## 12\n- Twelve")
+    check("switch off: an answer on its way is dropped", store.update == .none)
+    store.checksUpdates = true; asks.check(); await wait()
+    check("switch on: it asks, and hears of the version", store.updateHeard && store.update.news?.version == 12)
+    Updates.installed = 3; defer { Updates.installed = nil }
+    let bar = MenuBarItem(store: store, panel: panel), menu = NSMenu()
+    func items() -> [NSMenuItem] { bar.menuNeedsUpdate(menu); return menu.items }
+    let offer = items().first { $0.title == "Meow 3 \u{00B7} Update to 12…" }
+    check("menu: the version line offers the update", offer?.isEnabled == true && offer?.action != nil)
+    let toggle = items().first { $0.title == "Check for New Versions" }
+    check("menu: the switch is there, on", toggle?.state == .on)
+    if let toggle, let action = toggle.action { NSApp.sendAction(action, to: toggle.target, from: toggle) }
+    check("menu: a click turns it off, and the row and the offer go", !store.checksUpdates && !store.showsUpdate
+        && items().contains { $0.title == "Meow 3" && !$0.isEnabled } && items().first { $0.title == "Check for New Versions" }?.state == .off)
+    store.checksUpdates = true
 }
 
 /// Which session a window of the Claude app shows, by its address.
@@ -155,7 +183,8 @@ func theSwitch() {
     // (Off again as soon as it is allowed: the test reads nobody's windows.)
     watcher.onPermissionChange = { [weak watcher] needs in said.append(needs); if !needs, on { on = false; watcher?.setEnabled(false) } }
     watcher.setEnabled(true, asked: false); wait(2.8)
-    check("switch: at launch it is only said to be missing", said == [true] && !watcher.stuck, "\(said)")
+    // (Said again each time the Claude app comes to the front, which whoever uses the Mac may do meanwhile.)
+    check("switch: at launch it is only said to be missing", !said.isEmpty && !said.contains(false) && !watcher.stuck, "\(said)")
     watcher.requestPermission()
     check("switch: asking does not clear an entry that may be fine", forgot == 0)
     wait(2.8)
@@ -617,7 +646,7 @@ func rules() {
         await open("web-0a1b2c3d"); chat("done"); await pause(0.3)
         check("the chat was answered: its card goes", !panel.askPanel.isVisible)
         store.remove("web-0a1b2c3d")
-        await installers(); pinkFirst(store)
+        await installers(); pinkFirst(store); await updateSwitch(panel)
 
         // A finished session: its last message
         let long = (1...30).map { "Line \($0) of the report, with a few more words so that it is a line." }.joined(separator: "\n")

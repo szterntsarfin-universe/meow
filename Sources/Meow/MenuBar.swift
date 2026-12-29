@@ -64,7 +64,13 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         add(to: menu, "Watch Claude Desktop Chats (Beta)", #selector(toggleDesktop), symbol: "macwindow")
             .state = store.watchDesktop ? .on : .off
         menu.addItem(.separator())
-        for entry in MenuEntries.end(updates: store.update.news != nil) { add(to: menu, entry) }
+        if let installed = Updates.installed {
+            add(to: menu, MenuEntries.version(installed, news: store.update.news?.version, heard: store.updateHeard))
+            add(to: menu, "Check for New Versions", #selector(toggleUpdates), symbol: "arrow.triangle.2.circlepath")
+                .state = store.checksUpdates ? .on : .off
+            menu.addItem(.separator())
+        }
+        for entry in MenuEntries.end() { add(to: menu, entry) }
     }
 
     /// One of the items both menus share (`MenuEntries`).
@@ -118,6 +124,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
     @objc private func clearFinished() { store.clearDone() }
     @objc private func clearAll() { RemoveAllSessions.confirm(store) }
     @objc private func toggleDesktop() { store.watchDesktop.toggle() }
+    @objc private func toggleUpdates() { store.checksUpdates.toggle() }
     @objc private func openSetup() { SetupWindow.shared?.show() }
     @objc private func update() { DispatchQueue.main.async { Updates.shared?.offer() } }
     @objc private func quit() { NSApp.terminate(nil) }
