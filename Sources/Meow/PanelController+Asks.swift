@@ -30,7 +30,11 @@ extension PanelController {
         }))
         host.sizingOptions = []
         askPanel.contentView = host
-        askWatch = asks.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.placeAsk() }
+        askWatch = asks.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in
+            guard let self else { return }
+            if self.asks.shown != self.store.held { self.store.letGo() }
+            self.placeAsk()
+        }
         askFollow = store.$sessions.receive(on: DispatchQueue.main).sink { [weak self] in self?.asks.follow($0) }
     }
 

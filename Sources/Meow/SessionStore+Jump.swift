@@ -10,7 +10,7 @@ extension SessionStore {
         if let i = sessions.firstIndex(where: { $0.id == s.id }), sessions[i].unseen {
             var list = sessions
             list[i].unseen = false
-            sessions = list
+            sessions = sorted(list)
         }
         // A finished turn's question was seen then: its cat rests, like any finished session that was opened.
         // (Not a chat's or a Cowork task's: their window says when it was answered.)

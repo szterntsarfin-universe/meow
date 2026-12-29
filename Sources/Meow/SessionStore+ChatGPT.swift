@@ -70,7 +70,7 @@ extension SessionStore {
     func chatGPTCameForward() {
         var list = sessions
         for i in list.indices where list[i].isOpenAI && list[i].status == .done { list[i].unseen = false }
-        if list != sessions { sessions = list }
+        if list != sessions { sessions = sorted(list) }
     }
 
     func openChatGPT(_ url: String) {

@@ -43,6 +43,29 @@ func catTimes() {
         && zip(steps, steps.dropFirst()).allSatisfy { $0.at < $1.at && abs($0.level - $1.level) == 1 }, "\(steps)")
 }
 
+/// Pink cats are at the top of the list, whatever else is in it.
+func pinkFirst(_ store: SessionStore) {
+    func s(_ id: String, _ status: SessionStatus, age: Double, unseen: Bool = false, failed: Bool = false, pinned: Bool = false) -> Session {
+        var s = Session(id: id, title: id, cwd: "", appBundle: "", termProgram: "", status: status, since: Date(timeIntervalSince1970: 1_000_000 - age), lastUpdate: Date())
+        s.unseen = unseen; s.failed = failed; s.pinned = pinned
+        return s
+    }
+    let list = [s("seen", .done, age: 1), s("works", .thinking, age: 2), s("pinned", .done, age: 3, pinned: true), s("ready", .done, age: 90, unseen: true),
+                s("failed", .done, age: 80, unseen: true, failed: true), s("asks", .waiting, age: 99), s("pinned-ready", .done, age: 95, unseen: true, pinned: true)]
+    let was = store.grouped, held = store.held
+    store.grouped = false
+    let flat = store.sorted(list).map(\.id)
+    check("order: every pink cat is above every gray one", flat == ["pinned-ready", "asks", "failed", "ready", "pinned", "works", "seen"], "\(flat)")
+    store.held = "seen"
+    let open = store.sorted(list).map(\.id)
+    check("order: one whose card is open keeps its place", open.firstIndex(of: "seen")! < open.firstIndex(of: "pinned")!, "\(open)")
+    store.held = held
+    store.grouped = true
+    let split = store.sorted(list).map(\.id)
+    check("order: in groups, pinned first, then pink", split == ["pinned-ready", "pinned", "asks", "failed", "ready", "works", "seen"], "\(split)")
+    store.grouped = was
+}
+
 /// Which session a window of the Claude app shows, by its address.
 func addresses() {
     func key(_ path: String) -> String? { DesktopWatcher.sessionKey(from: "https://claude.ai" + path)?.id }
@@ -562,7 +585,7 @@ func rules() {
         await open("web-0a1b2c3d"); chat("done"); await pause(0.3)
         check("the chat was answered: its card goes", !panel.askPanel.isVisible)
         store.remove("web-0a1b2c3d")
-        await installers()
+        await installers(); pinkFirst(store)
 
         // A finished session: its last message
         let long = (1...30).map { "Line \($0) of the report, with a few more words so that it is a line." }.joined(separator: "\n")
@@ -571,8 +594,11 @@ func rules() {
         await open("s3"); shot("last", panel.askPanel)
         check("finished: a click shows its last message", panel.asks.shown == "s3" && find("The report is done", in: panel.askPanel) != nil && find("Open session", in: panel.askPanel) != nil)
         check("finished: looking at it is seeing it", store.sessions.first { $0.id == "s3" }?.unseen == false)
+        let pinks = { [store] in store.sessions.prefix { CatMood(status: $0.status, unseen: $0.unseen || $0.id == "s3", failed: $0.failed).pink }.map(\.id) }
+        check("finished: its row stays put while its card is open", pinks().contains("s3"), "\(store.sessions.map(\.id))")
         await open("s3")
         check("finished: a second click closes it", !panel.askPanel.isVisible)
+        check("finished: then its row goes under the pink ones", store.held == nil && store.sessions == store.sorted(store.sessions))
         await open("s3")
         check("finished and seen: it still opens", panel.asks.shown == "s3")
         _ = press("Close"); await pause(0.3)

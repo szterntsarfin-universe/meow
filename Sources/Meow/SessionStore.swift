@@ -123,6 +123,8 @@ final class SessionStore: ObservableObject {
     var endQuestions: [String: EndQuestion] = [:]
     /// The last thing Claude wrote in a session. In memory only (see `LastMessage`).
     var lastMessages: [String: String] = [:]
+    /// The finished session whose card is open: seen, but its row stays where it was clicked until the card closes.
+    var held: String?
 
     /// A tap on the card did not get through: the session goes on waiting, and its card says so.
     func missed(_ id: String, _ question: EndQuestion) {
@@ -132,7 +134,7 @@ final class SessionStore: ObservableObject {
         endQuestions[id] = question
         var list = sessions
         list[i].status = .waiting
-        sessions = list
+        sessions = sorted(list)
     }
 
     /// Rows the user removed, and when: they stay out until the session has newer activity.
@@ -337,20 +339,34 @@ final class SessionStore: ObservableObject {
         return sizes
     }
 
-    /// Pinned first. Then, if the list is in groups, those in a steady order (kind, then account).
-    /// Inside a group, or in the one list: needs you, running, then newest first.
+    /// A session's place by its cat (see `CatMood.rank`). The one whose card is open keeps the place it had.
+    private func rank(_ s: Session) -> Int {
+        CatMood(status: s.status, unseen: s.unseen || s.id == held, failed: s.failed).rank
+    }
+
+    /// The card of a finished session closed: its cat, seen now, goes to its place among the gray ones.
+    func letGo() {
+        guard held != nil else { return }
+        held = nil
+        sessions = sorted(sessions)
+    }
+
+    /// In the one list: every pink cat, then the pinned ones, then the rest. In groups: pinned first, then the
+    /// groups in a steady order (kind, then account), each with its pink cats first. Then newest first.
     func sorted(_ list: [Session]) -> [Session] {
         let grouped = grouped
         return list.sorted { a, b in
+            let x = rank(a), y = rank(b), pink = CatMood.working.rank
+            if !grouped, (x < pink) != (y < pink) { return x < pink }
             if a.pinned != b.pinned { return a.pinned }
             if grouped {
                 if a.kind != b.kind { return a.kind.rawValue < b.kind.rawValue }
-                let x = a.account.lowercased(), y = b.account.lowercased()
-                if x != y { return x < y }
+                let one = a.account.lowercased(), other = b.account.lowercased()
+                if one != other { return one < other }
                 if a.account != b.account { return a.account < b.account }
                 if a.groupName != b.groupName { return a.groupName < b.groupName }
             }
-            if a.status.rank != b.status.rank { return a.status.rank < b.status.rank }
+            if x != y { return x < y }
             if a.since != b.since { return a.since > b.since }
             return a.id < b.id
         }
@@ -828,7 +844,9 @@ final class SessionStore: ObservableObject {
         let here = sessions.filter { $0.isEditorTab && $0.runs(inEditor: bundle) }
         guard let shown = EditorWatcher.session(shownIn: title, among: here), shown.unseen,
               let i = sessions.firstIndex(where: { $0.id == shown.id }) else { return }
-        sessions[i].unseen = false
+        var list = sessions
+        list[i].unseen = false
+        sessions = sorted(list)
     }
 
     /// Whether the session the desktop watcher knows by this id still carries its unseen mark.

@@ -68,11 +68,12 @@ extension SessionStore {
         return lastMessages[s.id] ?? LastMessage.ofSession(s.id, in: HistoryScanner.configDirs())
     }
 
-    /// Its last message was looked at: that is seeing it.
+    /// Its last message was looked at: that is seeing it. (Its row stays put while the card is open: see `held`.)
     func markSeen(_ id: String) {
         guard let i = sessions.firstIndex(where: { $0.id == id }), sessions[i].unseen else { return }
         var list = sessions
         list[i].unseen = false
-        sessions = list
+        held = id
+        sessions = sorted(list)
     }
 }

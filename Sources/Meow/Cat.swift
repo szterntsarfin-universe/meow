@@ -19,6 +19,16 @@ enum CatMood: Equatable {
     static func waiting(_ sessions: [Session]) -> Int { sessions.filter { $0.status == .waiting || $0.marked }.count }
 
     var pink: Bool { self != .working && self != .seen }
+
+    /// Its place in the list: the pink ones first (what asks, then what finished or failed), then working, then seen.
+    var rank: Int {
+        switch self {
+        case .asks: return 0
+        case .error, .ready, .own: return 1
+        case .working: return 2
+        case .seen: return 3
+        }
+    }
 }
 
 /// The pixel cat, on a 16 by 16 grid.

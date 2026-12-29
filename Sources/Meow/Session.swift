@@ -10,15 +10,6 @@ enum SessionStatus: String, Codable {
         case .done: return "Done"
         }
     }
-
-    /// Sort order: what needs you first, then what's running, then finished.
-    var rank: Int {
-        switch self {
-        case .waiting: return 0
-        case .thinking: return 1
-        case .done: return 2
-        }
-    }
 }
 
 /// Where a session lives. The list is grouped by this plus the account.
