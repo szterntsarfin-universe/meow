@@ -221,28 +221,9 @@ final class SessionStore: ObservableObject {
 
     /// The switch was asked for a while ago and still doesn't work (see `DesktopWatcher.stuck`).
     @Published private(set) var desktopSwitchStuck = false
-    /// Whether there is a new version of Meow, and how its update goes (see `Updates`).
+    /// How an update of Meow goes (see `Updates`).
     @Published var update = Updates.State.none {
         didSet { onChange?() } // (the list makes room for its row)
-    }
-    /// Whether GitHub answered since Meow started: only then is it known to be up to date.
-    @Published var updateHeard = false
-    /// "Check for New Versions". Off, Meow connects to nothing by itself.
-    @Published var checksUpdates = UserDefaults.standard.object(forKey: "checkForUpdates") as? Bool ?? true {
-        didSet {
-            guard checksUpdates != oldValue else { return }
-            UserDefaults.standard.set(checksUpdates, forKey: "checkForUpdates")
-            if update != .working { update = .none }
-            updateHeard = false
-            if checksUpdates { Updates.shared?.check() }
-        }
-    }
-    /// The version the user said "Not Now" to.
-    @Published var skippedUpdate = UserDefaults.standard.integer(forKey: "skippedUpdate") {
-        didSet {
-            UserDefaults.standard.set(skippedUpdate, forKey: "skippedUpdate")
-            onChange?()
-        }
     }
 
     /// Experimental: follow regular chats in the Claude desktop app (needs Accessibility permission).

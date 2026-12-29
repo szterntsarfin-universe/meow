@@ -158,8 +158,8 @@ struct SessionList: View {
                 .transition(PanelController.reduceMotion ? .opacity : .collapse)
             }
 
-            if store.showsUpdate {
-                Self.updateCard(store.update, bare: compact) { Updates.shared?.offer() }
+            if store.update != .none {
+                Self.updateCard(store.update, bare: compact) { Updates.shared?.check() }
                     .padding(.horizontal, Metrics.gutter)
                     .padding(.top, Metrics.cardTop)
             }

@@ -69,52 +69,44 @@ func pinkFirst(_ store: SessionStore) {
 /// New versions: what WHATS-NEW.md says, and when the row about one shows.
 func updates() {
     let text = "# What's new\nWords.\n- not a note\n\n## 12\n- Twelve\n## 4\n- Four\n- Four b\n\n## 3\n- Three\n## Later\n- not one either"
-    check("update: every note since this version, by number", Updates.news(in: text, after: 3) == .init(version: 12, notes: ["Twelve", "Four", "Four b"]))
-    check("update: none for the newest, or a newer one", Updates.news(in: text, after: 12) == nil && Updates.news(in: text, after: 13) == nil)
-    check("update: a page that is something else is no version", Updates.news(in: "404: Not Found", after: 1) == nil && Updates.news(in: "", after: 1) == nil)
+    check("update: every note since this version, by number", Updates.read(text, mine: 3) == .newer(.init(version: 12, notes: ["Twelve", "Four", "Four b"])))
+    check("update: none for the newest, or a newer one", Updates.read(text, mine: 12) == .newest && Updates.read(text, mine: 13) == .newest)
+    check("update: a page that is something else is no version", Updates.read("404: Not Found", mine: 1) == .unreachable && Updates.read("", mine: 1) == .unreachable)
     let own = (try? String(contentsOfFile: "WHATS-NEW.md", encoding: .utf8)) ?? ""
-    check("update: Meow's own file can be read", (Updates.news(in: own, after: 1)?.notes.count ?? 0) > 0)
+    check("update: Meow's own file can be read", { if case .newer(let news) = Updates.read(own, mine: 1) { return !news.notes.isEmpty }; return false }())
     let installer = (try? String(contentsOfFile: "install.sh", encoding: .utf8)) ?? ""
     check("update: the installer can close the Meow that runs it", installer.contains("pkill -a -x Meow") && installer.contains("pgrep -a -x Meow"))
-    let store = SessionStore(); store.skippedUpdate = 0
-    let it = Updates(store: store, mine: 3)
-    it.heard(text)
-    check("update: a new version shows its row", store.showsUpdate && store.update.news?.version == 12)
-    store.skippedUpdate = 12
-    check("update: Not Now takes the row away, the menu keeps it", !store.showsUpdate && MenuEntries.version(3, news: store.update.news?.version, heard: true).enabled)
-    it.heard(text + "\n## 13\n- Thirteen")
-    check("update: the next version shows again", store.showsUpdate)
-    store.update = .working; it.heard(text)
-    check("update: one under way is left alone", store.update == .working && store.showsUpdate)
-    store.skippedUpdate = 0; store.update = .none
-    func line(_ news: Int?, _ heard: Bool) -> String { MenuEntries.version(3, news: news, heard: heard).title }
-    check("version: the menu says which, and what is known", [line(nil, false), line(nil, true), line(4, true)] == ["Meow 3", "Meow 3 \u{00B7} Up to date", "Meow 3 \u{00B7} Update to 4…"])
 }
 
-/// "Check for New Versions": off, Meow asks nobody. (Asked here: a file of the test's own.) And the menu bar's menu.
-@MainActor func updateSwitch(_ panel: PanelController) async {
-    let store = panel.store
-    let page = FileManager.default.temporaryDirectory.appendingPathComponent("news-\(UUID().uuidString).md")
-    try? "## 12\n- Twelve".write(to: page, atomically: true, encoding: .utf8); defer { try? FileManager.default.removeItem(at: page) }
-    let asks = Updates(store: store, source: .init(news: page, code: page), mine: 3)
-    func wait() async { try? await Task.sleep(nanoseconds: 700_000_000) }
-    store.checksUpdates = false; asks.check(); await wait()
-    check("switch off: it does not ask", store.update == .none && !store.updateHeard)
-    asks.heard("## 12\n- Twelve")
-    check("switch off: an answer on its way is dropped", store.update == .none)
-    store.checksUpdates = true; asks.check(); await wait()
-    check("switch on: it asks, and hears of the version", store.updateHeard && store.update.news?.version == 12)
+/// "Check for New Version…": nobody is asked until it is clicked. (Asked here: files of the test's own.)
+@MainActor func asking(_ panel: PanelController) async {
+    let store = panel.store, folder = FileManager.default.temporaryDirectory
+    func page(_ text: String) -> URL {
+        let url = folder.appendingPathComponent("news-\(UUID().uuidString).md")
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        return url
+    }
+    func answer(_ url: URL) async -> Updates.Answer {
+        let it = Updates(store: store, source: .init(news: url, code: url), mine: 3)
+        return await withCheckedContinuation { done in it.ask { done.resume(returning: $0) } }
+    }
+    let new = page("## 12\n- Twelve"), same = page("## 3\n- Three")
+    let answers = [await answer(new), await answer(same), await answer(folder.appendingPathComponent("not-there.md"))]
+    check("asking: a new version, none, no answer", answers == [.newer(.init(version: 12, notes: ["Twelve"])), .newest, .unreachable], "\(answers)")
+    for url in [new, same] { try? FileManager.default.removeItem(at: url) }
+    let app = (try? String(contentsOfFile: "Sources/Meow/Updates.swift", encoding: .utf8)) ?? ""
+    check("asking: never by itself", !app.isEmpty && !app.contains("Timer") && Updates.shared == nil)
+    for (name, one) in [("newest", Updates.Answer.newest), ("unreachable", .unreachable)] {
+        let alert = Updates.window(one, mine: 3)
+        alert.window.appearance = NSAppearance(named: .aqua); alert.layout()
+        try? await Task.sleep(nanoseconds: 100_000_000); (NSApp.delegate as? Test)?.shot("update-alert-\(name)", alert.window)
+        check("asking: the window for \(name)", alert.messageText == (one == .newest ? "No new version" : "Could not check"))
+    }
     Updates.installed = 3; defer { Updates.installed = nil }
     let bar = MenuBarItem(store: store, panel: panel), menu = NSMenu()
-    func items() -> [NSMenuItem] { bar.menuNeedsUpdate(menu); return menu.items }
-    let offer = items().first { $0.title == "Meow 3 \u{00B7} Update to 12…" }
-    check("menu: the version line offers the update", offer?.isEnabled == true && offer?.action != nil)
-    let toggle = items().first { $0.title == "Check for New Versions" }
-    check("menu: the switch is there, on", toggle?.state == .on)
-    if let toggle, let action = toggle.action { NSApp.sendAction(action, to: toggle.target, from: toggle) }
-    check("menu: a click turns it off, and the row and the offer go", !store.checksUpdates && !store.showsUpdate
-        && items().contains { $0.title == "Meow 3" && !$0.isEnabled } && items().first { $0.title == "Check for New Versions" }?.state == .off)
-    store.checksUpdates = true
+    bar.menuNeedsUpdate(menu)
+    let line = menu.items.first { $0.title == "Meow, version 3" }, item = menu.items.first { $0.title == "Check for New Version…" }
+    check("menu: which version, and the way to check", line?.isEnabled == false && item?.isEnabled == true && item?.action != nil)
 }
 
 /// Which session a window of the Claude app shows, by its address.
@@ -309,9 +301,8 @@ func rules() {
                 await pause(3)
                 server.releaseAll()
             } else if args.first == "update" { // (an update from a folder of the test's own, which ends or fails this program)
-                store.update = .ready(.init(version: 9, notes: []))
                 let it = Updates(store: store, source: .init(news: URL(string: args[1])!, code: URL(string: args[1])!), mine: 1)
-                it.install()
+                it.install(.init(version: 9, notes: []))
                 while store.update == .working { await pause(0.1) }
                 try? "\(store.update)".write(toFile: Config.home + "/ended", atomically: true, encoding: .utf8)
             } else {
@@ -646,7 +637,7 @@ func rules() {
         await open("web-0a1b2c3d"); chat("done"); await pause(0.3)
         check("the chat was answered: its card goes", !panel.askPanel.isVisible)
         store.remove("web-0a1b2c3d")
-        await installers(); pinkFirst(store); await updateSwitch(panel)
+        await installers(); pinkFirst(store); await asking(panel)
 
         // A finished session: its last message
         let long = (1...30).map { "Line \($0) of the report, with a few more words so that it is a line." }.joined(separator: "\n")
@@ -695,14 +686,14 @@ func rules() {
         }
 
         let news = Updates.News(version: 3, notes: ["Pink cats are always at the top of the list", "No more search box: a calmer list"])
-        for (name, state) in [("ready", Updates.State.ready(news)), ("working", .working), ("failed", .failed(news))] {
+        for (name, state) in [("working", Updates.State.working), ("failed", .failed(news))] {
             let view = NSHostingView(rootView: SessionList.updateCard(state, bare: false) {}.frame(width: 344).background(Theme.panel))
             view.frame = NSRect(x: 0, y: 0, width: 344, height: Metrics.card)
             let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.contentView = view; await pause(0.1); shot("update-\(name)", w)
         }
         let height = panel.listRect.height
-        store.update = .ready(news); await pause(0.5)
+        store.update = .working; await pause(0.5)
         check("update: the list makes room for its row", panel.listRect.height == height + Metrics.cardTop + Metrics.card, "\(panel.listRect.height) \(height)")
         panel.keepListOpen = true; panel.setExpanded(true); await pause(0.8); shot("list-update", panel.listPanel)
         store.update = .none; panel.keepListOpen = false; panel.setExpanded(false); await pause(0.8)

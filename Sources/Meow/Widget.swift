@@ -122,8 +122,7 @@ struct WidgetMenu: View {
         }
         Divider()
         if let installed = Updates.installed {
-            item(MenuEntries.version(installed, news: store.update.news?.version, heard: store.updateHeard))
-            Toggle(isOn: $store.checksUpdates) { Label("Check for New Versions", systemImage: "arrow.triangle.2.circlepath") }
+            ForEach(MenuEntries.version(installed), id: \.title) { item($0) }
             Divider()
         }
         ForEach(MenuEntries.end(), id: \.title) { item($0) }
@@ -138,7 +137,7 @@ struct WidgetMenu: View {
             case .nextNeedsYou: DispatchQueue.main.async { controller.nextNeedsYou() }
             case .toggleWidget: controller.hideWithNote()
             case .setUp: DispatchQueue.main.async { SetupWindow.shared?.show() }
-            case .update: DispatchQueue.main.async { Updates.shared?.offer() }
+            case .update: DispatchQueue.main.async { Updates.shared?.check() }
             case .quit: NSApp.terminate(nil)
             }
         } label: {

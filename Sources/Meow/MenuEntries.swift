@@ -44,11 +44,12 @@ enum MenuEntries {
         ]
     }
 
-    /// Which Meow this is, and whether there is a newer one: then a click on it offers the update.
-    /// `heard`: GitHub was asked, and answered. (Until then it does not say "up to date".)
-    static func version(_ installed: Int, news: Int?, heard: Bool) -> MenuEntry {
-        MenuEntry(title: news.map { "Meow \(installed) \u{00B7} Update to \($0)…" } ?? "Meow \(installed)" + (heard ? " \u{00B7} Up to date" : ""),
-                  symbol: news == nil ? "pawprint" : "arrow.down.circle", action: .update, enabled: news != nil)
+    /// Which Meow this is, and the way to ask for a newer one.
+    static func version(_ installed: Int) -> [MenuEntry] {
+        [
+            MenuEntry(title: "Meow, version \(installed)", symbol: "pawprint", action: .update, enabled: false),
+            MenuEntry(title: "Check for New Version…", symbol: "arrow.triangle.2.circlepath", action: .update),
+        ]
     }
 
     /// The last items: set up, quit.

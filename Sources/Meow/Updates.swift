@@ -1,10 +1,9 @@
 import AppKit
 import SwiftUI
 
-/// New versions of Meow. It reads WHATS-NEW.md on Meow's GitHub page when it starts and once a day
-/// (unless "Check for New Versions" is off); when that names
-/// a higher version than this one, a row under the list says so. Nothing is downloaded before the user presses Update.
-/// Then the new version is downloaded and built beside the old one, which stays until the build is done.
+/// New versions of Meow, only when the user asks ("Check for New Version…" in the menu): Meow connects to nothing by
+/// itself. It reads WHATS-NEW.md on Meow's GitHub page and says that this is the newest version, or what is new in a
+/// newer one. On a yes that one is downloaded and built beside the old one, which stays until the build is done.
 final class Updates {
     struct News: Equatable {
         let version: Int
@@ -12,16 +11,11 @@ final class Updates {
         let notes: [String]
     }
 
-    enum State: Equatable {
-        case none, ready(News), working, failed(News)
+    /// What asking brought.
+    enum Answer: Equatable { case newer(News), newest, unreachable }
 
-        var news: News? {
-            switch self {
-            case .ready(let news), .failed(let news): return news
-            case .none, .working: return nil
-            }
-        }
-    }
+    /// How an update goes, for the row under the list.
+    enum State: Equatable { case none, working, failed(News) }
 
     struct Source {
         let news, code: URL
@@ -36,8 +30,7 @@ final class Updates {
     private let store: SessionStore
     private let source: Source
     private let mine: Int
-    private var timer: Timer?
-    private var checked = Date.distantPast
+    private var asking = false
 
     init(store: SessionStore, source: Source = .github, mine: Int) {
         self.store = store
@@ -45,21 +38,14 @@ final class Updates {
         self.mine = mine
     }
 
-    /// Call once, at launch. (Not in the tests' throwaway home: they connect nowhere.)
+    /// Call once, at launch. It only makes the menu's item work. (Not in the tests' throwaway home.)
     static func start(store: SessionStore) {
         guard shared == nil, !Config.isolated, let installed else { return }
-        let updates = Updates(store: store, mine: installed)
-        shared = updates
-        updates.check()
-        // (Every hour it looks whether a day has passed: a Mac that slept does not lose count.)
-        updates.timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak updates] _ in
-            guard let updates, Date().timeIntervalSince(updates.checked) > 24 * 3600 else { return }
-            updates.check()
-        }
+        shared = Updates(store: store, mine: installed)
     }
 
-    /// The versions above `mine` in WHATS-NEW.md ("## 3", then "- " lines). Nil when there is none.
-    static func news(in text: String, after mine: Int) -> News? {
+    /// What WHATS-NEW.md ("## 3", then "- " lines) says to someone who has version `mine`.
+    static func read(_ text: String, mine: Int) -> Answer {
         var newest = 0, reading: Int?, notes: [String] = []
         for line in text.split(whereSeparator: \.isNewline).map({ $0.trimmingCharacters(in: .whitespaces) }) {
             if line.hasPrefix("#") {
@@ -69,45 +55,60 @@ final class Updates {
                 notes.append(String(line.dropFirst(2).prefix(160)))
             }
         }
-        return newest > mine ? News(version: newest, notes: notes) : nil
-    }
-
-    // MARK: - Looking
-
-    func check() {
-        guard store.checksUpdates else { return }
-        checked = Date()
-        var request = URLRequest(url: source.news, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        request.setValue("Meow", forHTTPHeaderField: "User-Agent") // (nothing about the Mac or its user)
-        URLSession(configuration: .ephemeral).dataTask(with: request) { [weak self] data, response, _ in
-            guard let data, (response as? HTTPURLResponse).map({ $0.statusCode == 200 }) ?? true,
-                  let text = String(data: data, encoding: .utf8) else { return }
-            DispatchQueue.main.async { self?.heard(text) }
-        }.resume()
-    }
-
-    func heard(_ text: String) {
-        guard store.checksUpdates, store.update != .working else { return } // (switched off while it asked)
-        store.updateHeard = true
-        guard let news = Self.news(in: text, after: mine) else { return store.update = .none }
-        if store.update.news != news { store.update = .ready(news) }
+        // (A page without any version is not that file.)
+        return newest == 0 ? .unreachable : newest > mine ? .newer(News(version: newest, notes: notes)) : .newest
     }
 
     // MARK: - Asking
 
-    /// Says what is new and what an update does, and updates on a yes. "Not Now" takes the row away until the
-    /// next version; the menu keeps the item.
-    func offer() {
-        guard let news = store.update.news else { return }
-        let alert = Self.window(news, asksAgain: Self.asksAgain)
+    /// "Check for New Version…": asks, and shows the answer. A second click while it asks does nothing.
+    func check() {
+        guard !asking, store.update != .working else { return }
+        asking = true
+        ask { [weak self] answer in
+            self?.asking = false
+            self?.show(answer)
+        }
+    }
+
+    func ask(_ done: @escaping (Answer) -> Void) {
+        var request = URLRequest(url: source.news, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.setValue("Meow", forHTTPHeaderField: "User-Agent") // (nothing about the Mac or its user)
+        URLSession(configuration: .ephemeral).dataTask(with: request) { [mine] data, response, _ in
+            let fine = (response as? HTTPURLResponse).map { $0.statusCode == 200 } ?? true
+            let text = fine ? data.flatMap { String(data: $0, encoding: .utf8) } : nil
+            DispatchQueue.main.async { done(text.map { Self.read($0, mine: mine) } ?? .unreachable) }
+        }.resume()
+    }
+
+    func show(_ answer: Answer) {
         if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
-        if alert.runModal() == .alertFirstButtonReturn { install() } else { store.skippedUpdate = news.version }
+        store.update = .none // (the row of a try that failed goes)
+        guard case .newer(let news) = answer else {
+            _ = Self.window(answer, mine: mine).runModal()
+            return
+        }
+        if Self.window(news, asksAgain: Self.asksAgain).runModal() == .alertFirstButtonReturn { install(news) }
+    }
+
+    /// Nothing to update to: this is the newest, or GitHub did not answer.
+    static func window(_ answer: Answer, mine: Int) -> NSAlert {
+        let alert = NSAlert()
+        if answer == .newest {
+            alert.messageText = "No new version"
+            alert.informativeText = "You have the newest Meow, version \(mine)."
+        } else {
+            alert.messageText = "Could not check"
+            alert.informativeText = "Meow could not reach its page on GitHub. Check your internet and try again."
+        }
+        alert.addButton(withTitle: "OK")
+        return alert
     }
 
     static func window(_ news: News, asksAgain: Bool) -> NSAlert {
         let alert = NSAlert()
-        alert.messageText = "Update Meow?"
-        alert.informativeText = "It takes a minute or two. Meow closes and comes back by itself."
+        alert.messageText = "There is a new version of Meow"
+        alert.informativeText = "Updating takes a minute or two. Meow closes and comes back by itself."
         let view = NSHostingView(rootView: UpdateNotes(news: news, asksAgain: asksAgain))
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
         alert.accessoryView = view
@@ -135,8 +136,7 @@ final class Updates {
     bash install.sh
     """
 
-    func install() {
-        guard let news = store.update.news else { return }
+    func install(_ news: News) {
         store.update = .working
         let fm = FileManager.default, log = Config.dataFolder.appendingPathComponent("update.log")
         try? fm.createDirectory(at: Config.dataFolder, withIntermediateDirectories: true)
@@ -187,29 +187,15 @@ struct UpdateNotes: View {
     }
 }
 
-extension SessionStore {
-    /// Whether the row about a new version shows: not once the user said "Not Now" to that version.
-    var showsUpdate: Bool {
-        if case .ready(let news) = update { return news.version != skippedUpdate }
-        return update != .none
-    }
-}
-
 extension SessionList {
-    /// The row under the list about a new version, by where the update stands.
+    /// The row under the list while an update goes on, or after one that failed.
     static func updateCard(_ state: Updates.State, bare: Bool, action: @escaping () -> Void) -> PermissionCard {
-        var card = PermissionCard(bare: bare, symbol: "arrow.down.circle", title: "New version of Meow",
-                                  detail: "See what\u{2019}s new", button: "Update", action: action)
-        switch state {
-        case .working:
-            card.title = "Updating Meow\u{2026}"
-            card.detail = "A minute or two, then it comes back"
-            card.button = ""
-        case .failed:
+        var card = PermissionCard(bare: bare, symbol: "arrow.down.circle", title: "Updating Meow\u{2026}",
+                                  detail: "A minute or two, then it comes back", button: "", action: action)
+        if case .failed = state {
             card.title = "The update did not work"
             card.detail = "Your Meow is as it was"
             card.button = "Retry"
-        case .none, .ready: break
         }
         return card
     }

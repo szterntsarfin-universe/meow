@@ -36,7 +36,7 @@ These are the ones tested in real use, on one Mac.
 - Allow is offered only for commands on a short list of known, mostly harmless ones. Everything else says Open session. The list is a help, not a guarantee.
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
-- What Meow reads stays on your Mac, and it uses no Claude tokens. The one thing it fetches by itself is the list of new versions from this page, when it starts and once a day. It sends nothing about you or your sessions, and you can turn it off: right-click Meow, **Check for New Versions**.
+- What Meow reads stays on your Mac, and it uses no Claude tokens. It connects to nothing by itself. Only when you click **Check for New Version** does it read the list of versions on this page, and it sends nothing about you or your sessions.
 - The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither Claude chats nor these answers. Installing or updating Meow turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
 
 ## Install
@@ -51,11 +51,11 @@ This builds the app into `~/Applications` and adds Meow's hooks to Claude Code's
 
 ## New versions
 
-When there is a new version, a row under the list says so. Press **Update** to see what is new, and press it again to install it: Meow downloads the code from this page, builds it on your Mac and restarts. Nothing is installed without your click. If it fails, the Meow you have stays. Your Mac may ask for the Accessibility permission again afterwards; the window tells you when.
+Right-click Meow and click **Check for New Version**. It says that you have the newest one, or shows what is new. Press **Update** to install it: Meow downloads the code from this page, builds it on your Mac and restarts. Nothing is installed without your click. If it fails, the Meow you have stays. Your Mac may ask for the Accessibility permission again afterwards; the window tells you when.
 
-Right-click Meow to see which version you have. No version there, and no update offered? Then it is an old one: download and install it once more.
+The same menu shows which version you have. Neither is there? Then download and install Meow once more.
 
-(For whoever publishes: a new `## number` at the top of [WHATS-NEW.md](WHATS-NEW.md) is what offers a version to everyone.)
+(For whoever publishes: a new `## number` at the top of [WHATS-NEW.md](WHATS-NEW.md) is what makes a version show for people who check.)
 
 ## Tests
 

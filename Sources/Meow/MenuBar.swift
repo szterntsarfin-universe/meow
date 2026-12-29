@@ -65,9 +65,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
             .state = store.watchDesktop ? .on : .off
         menu.addItem(.separator())
         if let installed = Updates.installed {
-            add(to: menu, MenuEntries.version(installed, news: store.update.news?.version, heard: store.updateHeard))
-            add(to: menu, "Check for New Versions", #selector(toggleUpdates), symbol: "arrow.triangle.2.circlepath")
-                .state = store.checksUpdates ? .on : .off
+            for entry in MenuEntries.version(installed) { add(to: menu, entry) }
             menu.addItem(.separator())
         }
         for entry in MenuEntries.end() { add(to: menu, entry) }
@@ -124,9 +122,8 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
     @objc private func clearFinished() { store.clearDone() }
     @objc private func clearAll() { RemoveAllSessions.confirm(store) }
     @objc private func toggleDesktop() { store.watchDesktop.toggle() }
-    @objc private func toggleUpdates() { store.checksUpdates.toggle() }
     @objc private func openSetup() { SetupWindow.shared?.show() }
-    @objc private func update() { DispatchQueue.main.async { Updates.shared?.offer() } }
+    @objc private func update() { DispatchQueue.main.async { Updates.shared?.check() } }
     @objc private func quit() { NSApp.terminate(nil) }
 
     /// Meow's mark for the menu bar: the trefoil with one ball riding it. A template image, so macOS

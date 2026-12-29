@@ -695,7 +695,7 @@ final class PanelController: ObservableObject {
         var rest = Metrics.header + Metrics.arrow + Metrics.bottom
         if store.desktopNeedsPermission { rest += Metrics.cardTop + Metrics.card }
         if store.sharedFolder != nil { rest += Metrics.cardTop + Metrics.card }
-        if store.showsUpdate { rest += Metrics.cardTop + Metrics.card }
+        if store.update != .none { rest += Metrics.cardTop + Metrics.card }
         let hidden = store.sessions.filter { s in rowTop(of: s.id).map { $0 + Metrics.row > Metrics.four } ?? true }
         let now = Below(count: hidden.count, needsYou: hidden.contains { $0.status == .waiting })
         if now != below { below = now }
