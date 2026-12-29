@@ -157,6 +157,26 @@ def test_cli_session_follows_its_hooks_and_leaves_when_its_process_ends(j):
     j.wait_for("it leaves when its process ends", lambda r: sid not in r)
 
 
+def test_hook_never_goes_through_a_proxy(j):
+    """What Claude says stays on this Mac also where the terminal's web traffic goes through a proxy."""
+    sid = "e2e00000-0000-4000-8000-0000000000f1"
+    _, transcript = j.running_claude(sid)
+    with socket.socket() as proxy:
+        proxy.bind(("127.0.0.1", 0))
+        proxy.listen()
+        proxy.settimeout(0.5)
+        address = f"http://127.0.0.1:{proxy.getsockname()[1]}"
+        env = dict(os.environ, MEOW_PORT=str(j.port), http_proxy=address, all_proxy=address, no_proxy="")
+        event = hook("UserPromptSubmit", sid, transcript, prompt="A secret")
+        subprocess.run(["bash", os.path.join(ROOT, "scripts/meow-hook.sh")], input=json.dumps(event).encode(), env=env, timeout=10)
+        try:
+            caught = proxy.accept()[0].recv(4096)
+        except socket.timeout:
+            caught = b""
+        assert not caught, f"the hook sent it to the proxy: {caught[:80]!r}"
+    j.wait_for("and Meow hears it", lambda r: r.get(sid, {}).get("status") == "thinking")
+
+
 def test_cli_session_without_hooks_is_found_on_disk(j):
     sid = "e2e00000-0000-4000-8000-000000000002"
     child, _ = j.running_claude(sid)
