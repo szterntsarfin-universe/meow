@@ -348,17 +348,19 @@ struct PermissionCard: View {
             }
             .besideIcons()
             Spacer(minLength: 0)
-            Button(action: action) {
-                Text(button)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.white)
-                    .frame(width: 56, height: 28)
-                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.violetFill))
-                    .contentShape(Rectangle())
+            if !button.isEmpty {
+                Button(action: action) {
+                    Text(button)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(.white)
+                        .frame(width: 56, height: 28)
+                        .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Theme.violetFill))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointer(.pointingHand, menu: true)
+                .accessibilityLabel(Text(button.trimmingCharacters(in: CharacterSet(charactersIn: "\u{2026}"))))
             }
-            .buttonStyle(.plain)
-            .pointer(.pointingHand, menu: true)
-            .accessibilityLabel(Text(button.trimmingCharacters(in: CharacterSet(charactersIn: "\u{2026}"))))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(title))

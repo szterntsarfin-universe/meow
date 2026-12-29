@@ -28,7 +28,7 @@ These are the ones tested in real use, on one Mac.
 - It does not show that a regular ChatGPT chat is working, only that a reply came.
 - It cannot see the messages in ChatGPT or Dot: their cards only open the app.
 - It has no place to type. To write a reply, open the session.
-- It does not start by itself when you turn on your Mac, and it does not update itself: to get a new version, download and install again.
+- It does not start by itself when you turn on your Mac.
 
 ## Please know
 
@@ -36,8 +36,8 @@ These are the ones tested in real use, on one Mac.
 - Allow is offered only for commands on a short list of known, mostly harmless ones. Everything else says Open session. The list is a help, not a guarantee.
 - If you ignore a cat, or Meow is not running, Claude asks you as usual.
 - If you answer inside Claude, the ? goes when the session moves on. For a long command, that is when it finishes.
-- What Meow reads stays on your Mac, and it uses no Claude tokens.
-- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither Claude chats nor these answers. Installing Meow again turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
+- What Meow reads stays on your Mac, and it uses no Claude tokens. The one thing it fetches by itself is the list of new versions from this page, when it starts and once a day. It sends nothing about you or your sessions.
+- The Accessibility switch lets an app read and control other apps' windows. Meow uses it to read what Claude's windows show (which session is open, whether it works or asks something), to bring the right one forward, and to press the answer you tap on a card. It presses once, and only when that window shows the same session, question and answers. Leave it off if you need neither Claude chats nor these answers. Installing or updating Meow turns it off, unless you ran `bash scripts/local-signing.sh` once before: it makes a signing certificate on your Mac, in a keychain of its own, so that macOS knows each build as the same app. (Any program that got hold of that key could pass for Meow. `--remove` takes it away.)
 
 ## Install
 
@@ -48,6 +48,14 @@ bash install.sh
 ```
 
 This builds the app into `~/Applications` and adds Meow's hooks to Claude Code's settings. If you have Codex, it adds one there too, though that part is untested (a copy of each file as it was is kept beside it, ending in `.before-meow`). `bash uninstall.sh` removes the app and the hooks.
+
+## New versions
+
+When there is a new version, a row under the list says so. Press **Update** to see what is new, and press it again to install it: Meow downloads the code from this page, builds it on your Mac and restarts. Nothing is installed without your click. If it fails, the Meow you have stays. Your Mac may ask for the Accessibility permission again afterwards; the window tells you when.
+
+Installed Meow before version 2? Download and install it once more to get this.
+
+(For whoever publishes: a new `## number` at the top of [WHATS-NEW.md](WHATS-NEW.md) is what offers a version to everyone.)
 
 ## Tests
 

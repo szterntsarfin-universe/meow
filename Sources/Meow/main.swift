@@ -36,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         panel = PanelController(store: store)
         menuBar = MenuBarItem(store: store, panel: panel)
         SetupWindow.start(store: store, panel: panel)
-        Updates.start()
+        Updates.start(store: store)
 
         // From anywhere: Control+Option+J opens the list with the keyboard on it (and closes it again);
         // Control+Option+N goes to the next session that needs you. (Not in the tests' throwaway home:

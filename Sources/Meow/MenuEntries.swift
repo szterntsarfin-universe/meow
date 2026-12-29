@@ -5,7 +5,7 @@ import Foundation
 /// context menu), so each draws these, and `MenuShots` draws them for the pictures.
 struct MenuEntry: Equatable {
     enum Action: Equatable {
-        case openList, nextNeedsYou, toggleWidget, setUp, checkForUpdates, quit
+        case openList, nextNeedsYou, toggleWidget, setUp, update, quit
     }
 
     /// The shortcut's modifiers.
@@ -44,11 +44,11 @@ enum MenuEntries {
         ]
     }
 
-    /// The last items: set up, check for updates (only where updates are on: the signed app), quit.
+    /// The last items: set up, update (only when there is a new version), quit.
     static func end(updates: Bool) -> [MenuEntry] {
         var entries = [MenuEntry(title: "Set Up Meow…", symbol: "checklist", action: .setUp)]
         if updates {
-            entries.append(MenuEntry(title: "Check for Updates…", symbol: "arrow.triangle.2.circlepath", action: .checkForUpdates))
+            entries.append(MenuEntry(title: "Update Meow…", symbol: "arrow.down.circle", action: .update))
         }
         entries.append(MenuEntry(title: "Quit Meow", symbol: "power", action: .quit, key: "q", modifiers: .command))
         return entries

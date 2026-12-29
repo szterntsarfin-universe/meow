@@ -64,7 +64,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         add(to: menu, "Watch Claude Desktop Chats (Beta)", #selector(toggleDesktop), symbol: "macwindow")
             .state = store.watchDesktop ? .on : .off
         menu.addItem(.separator())
-        for entry in MenuEntries.end(updates: Updates.shared != nil) { add(to: menu, entry) }
+        for entry in MenuEntries.end(updates: store.update.news != nil) { add(to: menu, entry) }
     }
 
     /// One of the items both menus share (`MenuEntries`).
@@ -75,7 +75,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
         case .nextNeedsYou: selector = #selector(nextNeedsYou)
         case .toggleWidget: selector = #selector(toggleWidget)
         case .setUp: selector = #selector(openSetup)
-        case .checkForUpdates: selector = #selector(checkForUpdates)
+        case .update: selector = #selector(update)
         case .quit: selector = #selector(quit)
         }
         let item = add(to: menu, entry.title, entry.enabled ? selector : nil, symbol: entry.symbol, key: entry.key)
@@ -119,7 +119,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
     @objc private func clearAll() { RemoveAllSessions.confirm(store) }
     @objc private func toggleDesktop() { store.watchDesktop.toggle() }
     @objc private func openSetup() { SetupWindow.shared?.show() }
-    @objc private func checkForUpdates() { Updates.shared?.checkForUpdates() }
+    @objc private func update() { DispatchQueue.main.async { Updates.shared?.offer() } }
     @objc private func quit() { NSApp.terminate(nil) }
 
     /// Meow's mark for the menu bar: the trefoil with one ball riding it. A template image, so macOS

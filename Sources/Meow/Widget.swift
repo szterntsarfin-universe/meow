@@ -121,7 +121,7 @@ struct WidgetMenu: View {
             }
         }
         Divider()
-        ForEach(MenuEntries.end(updates: Updates.shared != nil), id: \.title) { item($0) }
+        ForEach(MenuEntries.end(updates: store.update.news != nil), id: \.title) { item($0) }
     }
 
     /// One of the items both menus share (`MenuEntries`).
@@ -133,7 +133,7 @@ struct WidgetMenu: View {
             case .nextNeedsYou: DispatchQueue.main.async { controller.nextNeedsYou() }
             case .toggleWidget: controller.hideWithNote()
             case .setUp: DispatchQueue.main.async { SetupWindow.shared?.show() }
-            case .checkForUpdates: Updates.shared?.checkForUpdates()
+            case .update: DispatchQueue.main.async { Updates.shared?.offer() }
             case .quit: NSApp.terminate(nil)
             }
         } label: {

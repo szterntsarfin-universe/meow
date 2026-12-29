@@ -66,6 +66,29 @@ func pinkFirst(_ store: SessionStore) {
     store.grouped = was
 }
 
+/// New versions: what WHATS-NEW.md says, and when the row about one shows.
+func updates() {
+    let text = "# What's new\nWords.\n- not a note\n\n## 12\n- Twelve\n## 4\n- Four\n- Four b\n\n## 3\n- Three\n## Later\n- not one either"
+    check("update: every note since this version, by number", Updates.news(in: text, after: 3) == .init(version: 12, notes: ["Twelve", "Four", "Four b"]))
+    check("update: none for the newest, or a newer one", Updates.news(in: text, after: 12) == nil && Updates.news(in: text, after: 13) == nil)
+    check("update: a page that is something else is no version", Updates.news(in: "404: Not Found", after: 1) == nil && Updates.news(in: "", after: 1) == nil)
+    let own = (try? String(contentsOfFile: "WHATS-NEW.md", encoding: .utf8)) ?? ""
+    check("update: Meow's own file can be read", (Updates.news(in: own, after: 1)?.notes.count ?? 0) > 0)
+    let installer = (try? String(contentsOfFile: "install.sh", encoding: .utf8)) ?? ""
+    check("update: the installer can close the Meow that runs it", installer.contains("pkill -a -x Meow") && installer.contains("pgrep -a -x Meow"))
+    let store = SessionStore(); store.skippedUpdate = 0
+    let it = Updates(store: store, mine: 3)
+    it.heard(text)
+    check("update: a new version shows its row", store.showsUpdate && store.update.news?.version == 12)
+    store.skippedUpdate = 12
+    check("update: Not Now takes the row away, the menu keeps it", !store.showsUpdate && MenuEntries.end(updates: store.update.news != nil).contains { $0.action == .update })
+    it.heard(text + "\n## 13\n- Thirteen")
+    check("update: the next version shows again", store.showsUpdate)
+    store.update = .working; it.heard(text)
+    check("update: one under way is left alone", store.update == .working && store.showsUpdate)
+    store.skippedUpdate = 0
+}
+
 /// Which session a window of the Claude app shows, by its address.
 func addresses() {
     func key(_ path: String) -> String? { DesktopWatcher.sessionKey(from: "https://claude.ai" + path)?.id }
@@ -256,8 +279,14 @@ func rules() {
                 }
                 await pause(3)
                 server.releaseAll()
+            } else if args.first == "update" { // (an update from a folder of the test's own, which ends or fails this program)
+                store.update = .ready(.init(version: 9, notes: []))
+                let it = Updates(store: store, source: .init(news: URL(string: args[1])!, code: URL(string: args[1])!), mine: 1)
+                it.install()
+                while store.update == .working { await pause(0.1) }
+                try? "\(store.update)".write(toFile: Config.home + "/ended", atomically: true, encoding: .utf8)
             } else {
-                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); theSwitch(); dotLog(); chatGPTCat()
+                rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); theSwitch(); updates(); dotLog(); chatGPTCat()
                 await flow()
                 print(failed == 0 ? "ALL PASSED" : "\(failed) FAILED")
             }
@@ -430,7 +459,10 @@ func rules() {
         await pause(0.2)
         check("answered: back to 3", CatMood.waiting(store.sessions) == 3)
         await pause(0.5)
-        check("the list closes with its card", !panel.expanded)
+        // (It stays open under the mouse, as it should: whoever uses the Mac meanwhile may have it there.)
+        let mouse = NSEvent.mouseLocation, under = NSMouseInRect(mouse, panel.listRect.insetBy(dx: -20, dy: -20), false)
+        if under { print("NOTE the mouse is on the test's list: \(mouse) in \(panel.listRect)") }
+        check("the list closes with its card", !panel.expanded || under, "mouse \(mouse), list \(panel.listRect)")
         check("the card goes and the session works", !panel.askPanel.isVisible && status("s1") == .thinking)
 
         // Deny
@@ -631,6 +663,29 @@ func rules() {
             view.frame = NSRect(x: 0, y: 0, width: 344, height: Metrics.card)
             let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
             w.contentView = view; await pause(0.1); shot("switch-\(stuck ? "stuck" : "off")", w)
+        }
+
+        let news = Updates.News(version: 3, notes: ["Pink cats are always at the top of the list", "No more search box: a calmer list"])
+        for (name, state) in [("ready", Updates.State.ready(news)), ("working", .working), ("failed", .failed(news))] {
+            let view = NSHostingView(rootView: SessionList.updateCard(state, bare: false) {}.frame(width: 344).background(Theme.panel))
+            view.frame = NSRect(x: 0, y: 0, width: 344, height: Metrics.card)
+            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.contentView = view; await pause(0.1); shot("update-\(name)", w)
+        }
+        let height = panel.listRect.height
+        store.update = .ready(news); await pause(0.5)
+        check("update: the list makes room for its row", panel.listRect.height == height + Metrics.cardTop + Metrics.card, "\(panel.listRect.height) \(height)")
+        panel.keepListOpen = true; panel.setExpanded(true); await pause(0.8); shot("list-update", panel.listPanel)
+        store.update = .none; panel.keepListOpen = false; panel.setExpanded(false); await pause(0.8)
+        check("update: and takes it back", panel.listRect.height == height)
+        for again in [true, false] {
+            let view = NSHostingView(rootView: UpdateNotes(news: news, asksAgain: again).padding(14).environment(\.colorScheme, .dark))
+            view.frame = NSRect(origin: .zero, size: view.fittingSize)
+            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+            w.appearance = NSAppearance(named: .darkAqua); w.contentView = view; await pause(0.1); shot("update-window-\(again)", w)
+            let alert = Updates.window(news, asksAgain: again)
+            alert.window.appearance = NSAppearance(named: .aqua); alert.layout(); await pause(0.1); shot("update-alert-\(again)", alert.window)
+            check("update: the window says so when the permission is asked again (\(again))", (find("You will need", in: w) != nil) == again)
         }
 
         // Looks
