@@ -5,7 +5,7 @@ enum Theme {
     /// What Meow's surfaces are made of where there is no Liquid Glass (see `glassAvailable`); also the
     /// dark of what is cut out of, or written on, a bright colour.
     static let panel = Color(hex: 0x17141F)
-    /// The plate under a hovered row, the search box, a card, a chip. A veil of light and not a paint, so
+    /// The plate under a hovered row, a card, a chip. A veil of light and not a paint, so
     /// that it lifts off whatever is behind it: glass over any window, or the panel's own colour.
     static let raised = Color(hex: 0xB9A8FF).opacity(0.10)
     static let card = Color(hex: 0xB9A8FF).opacity(0.09)

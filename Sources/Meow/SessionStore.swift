@@ -68,10 +68,6 @@ final class SessionStore: ObservableObject {
     var liveOnly = false
     /// What sessions ask and do right now, as their hooks and Codex's say (see `LiveBook`).
     let liveBook = LiveBook()
-    /// What's typed in the search box.
-    @Published var query = "" {
-        didSet { onChange?() }
-    }
     /// Groups the user folded away (by their label). A folded group shows only its header.
     @Published var folded: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "foldedGroups") ?? []) {
         didSet {
@@ -100,10 +96,10 @@ final class SessionStore: ObservableObject {
         if folded.contains(label) { folded.remove(label) } else { folded.insert(label) }
     }
 
-    /// Searching looks inside folded groups too. Only a group can be folded: what was folded is
+    /// Only a group can be folded: what was folded is
     /// remembered, and comes back with the groups.
     func isFolded(_ label: String) -> Bool {
-        grouped && query.isEmpty && label != Session.pinnedSection && folded.contains(label)
+        grouped && label != Session.pinnedSection && folded.contains(label)
     }
 
     /// How many rows stand under no group header: the pinned ones, or, with no groups, all of them.
@@ -312,21 +308,11 @@ final class SessionStore: ObservableObject {
     /// Sessions that changed while the user wasn't in them.
     var unseenCount: Int { sessions.filter(\.marked).count }
 
-    /// The list as shown: filtered by the search box and, if asked for, grouped by where each session
-    /// lives and its account.
+    /// The list as shown: if asked for, grouped by where each session lives and its account.
     var groups: [SessionGroup] {
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        return runs(of: words.isEmpty ? sessions : sessions.filter { $0.matches(words) })
-    }
-
-    /// All the sessions in their groups, whatever is being searched for: what the list's height and its
-    /// rows' places go by, so that they hold still while you type.
-    var allGroups: [SessionGroup] { runs(of: sessions) }
-
-    private func runs(of shown: [Session]) -> [SessionGroup] {
         var result: [SessionGroup] = []
         var current: [Session] = []
-        for s in shown {
+        for s in sessions {
             if let first = current.first, section(of: first) != section(of: s) {
                 result.append(SessionGroup(label: section(of: first), sessions: current))
                 current = []
@@ -337,14 +323,14 @@ final class SessionStore: ObservableObject {
         return result
     }
 
-    /// How many rows each group has room for (none when folded), whatever the search leaves of it.
+    /// How many rows each group has room for (none when folded).
     /// The rows under no header are not a group: see `looseCount`.
     var groupSizes: [Int] {
         guard grouped else { return [] }
         var sizes: [Int] = []
         var last: String?
         for s in sessions where !s.pinned {
-            let rows = isFolded(s.groupLabel) ? 0 : 1 // a search opens folded groups, and needs the room
+            let rows = isFolded(s.groupLabel) ? 0 : 1
             if s.groupLabel == last { sizes[sizes.count - 1] += rows } else { sizes.append(rows) }
             last = s.groupLabel
         }

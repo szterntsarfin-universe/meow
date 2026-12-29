@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 /// Borderless floating panel that shows on every Space and never activates the app.
-/// Only the list takes the keyboard: after ⌃⌥J, or while its search box is in use.
+/// Only the list takes the keyboard: after ⌃⌥J.
 final class FloatingPanel: NSPanel {
     var allowsKey = false
     override var canBecomeKey: Bool { allowsKey }
@@ -13,31 +13,6 @@ final class FloatingPanel: NSPanel {
     /// of it is off it, and the list's window has invisible room around the list (for its shadow) that
     /// may be: the list would then slide over the button.
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
-
-    /// Meow has no menu bar, so nothing else turns ⌘A, ⌘C, ⌘V, ⌘X and ⌘Z into editing commands
-    /// for the search box.
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if super.performKeyEquivalent(with: event) { return true }
-        guard event.type == .keyDown else { return false }
-        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
-        guard flags == .command || flags == [.command, .shift] else { return false }
-        // By key position too, so it also works on a keyboard layout without Latin letters.
-        let byCode: [UInt16: String] = [0: "a", 6: "z", 7: "x", 8: "c", 9: "v"]
-        let typed = event.charactersIgnoringModifiers?.lowercased() ?? ""
-        let key = ["a", "c", "v", "x", "z"].contains(typed) ? typed : (byCode[event.keyCode] ?? "")
-        let action: Selector?
-        switch (key, flags.contains(.shift)) {
-        case ("a", false): action = #selector(NSText.selectAll(_:))
-        case ("c", false): action = #selector(NSText.copy(_:))
-        case ("v", false): action = #selector(NSText.paste(_:))
-        case ("x", false): action = #selector(NSText.cut(_:))
-        case ("z", false): action = Selector(("undo:"))
-        case ("z", true): action = Selector(("redo:"))
-        default: action = nil
-        }
-        guard let action else { return false }
-        return NSApp.sendAction(action, to: nil, from: self)
-    }
 }
 
 /// Hosting view that reports mouse enter/exit even though the panel is never active.
@@ -327,13 +302,11 @@ final class PanelController: ObservableObject {
                 self.menuOpen = false
                 if self.style == .strip { self.pointerMoved() } else if !self.overButton, !self.overList { self.hoverChanged() }
             },
-            // The search box gave the keyboard up (a click somewhere else): the list, which stayed open
+            // The list gave the keyboard up (a click somewhere else): the list, which stayed open
             // for it, may close now if the mouse is away.
             center.addObserver(forName: NSWindow.didResignKeyNotification, object: listPanel, queue: .main) { [weak self] _ in
                 guard let self, self.expanded else { return }
                 if self.style == .strip { self.overList = NSMouseInRect(NSEvent.mouseLocation, self.listRect, false) }
-                // Something typed would hold the list open with nobody at it: the search ends here.
-                if !self.overList, !self.overButton, !self.store.query.isEmpty { self.store.query = "" }
                 self.hoverChanged()
             },
         ]
@@ -391,7 +364,6 @@ final class PanelController: ObservableObject {
         dragging = false
         listDragStart = nil
         hideToast()
-        if !store.query.isEmpty { store.query = "" }
         panel.orderOut(nil)
         listPanel.orderOut(nil)
         listView.layer?.removeAllAnimations()
@@ -481,9 +453,9 @@ final class PanelController: ObservableObject {
         }
     }
 
-    /// Esc in the empty search box: the keyboard goes back to the app it came from, and the list closes
+    /// Esc: the keyboard goes back to the app it came from, and the list closes
     /// as soon as the mouse is off it.
-    func leaveSearch() {
+    func giveKeyboardBack() {
         if listPanel.isKeyWindow {
             listPanel.makeFirstResponder(nil)
             listPanel.orderOut(nil) // (a window that only gives up the keyboard keeps it: it has to go and come back)
@@ -510,10 +482,9 @@ final class PanelController: ObservableObject {
             collapseWork = nil
             setExpanded(true)
         } else {
-            // While something is typed in the search box, the list stays open (Esc clears the search),
-            // and so it does while the box has the keyboard or one of Meow's menus is up.
+            // The list stays open while it has the keyboard or one of Meow's menus is up.
             // A close that is already on its way stays on its way.
-            guard store.query.isEmpty, !menuOpen, asks.shown == nil, !listPanel.isKeyWindow, collapseWork == nil else { return }
+            guard !menuOpen, asks.shown == nil, !listPanel.isKeyWindow, collapseWork == nil else { return }
             // A short delay: time to cross from the button to the list, and no flicker at the edges.
             let work = DispatchWorkItem { [weak self] in
                 self?.collapseWork = nil
@@ -528,8 +499,8 @@ final class PanelController: ObservableObject {
         ToastItem.answered(toast.items, in: store.sessions).forEach(dismissToast)
         layout()
         keysFollowList()
-        // The search was just cleared with the mouse already away: close as if it had left now.
-        if expanded, !alwaysOpen, store.query.isEmpty, !overButton, !overList, collapseWork == nil { hoverChanged() }
+        // What held the list open may be gone, with the mouse already away: close as if it had left now.
+        if expanded, !alwaysOpen, !overButton, !overList, collapseWork == nil { hoverChanged() }
     }
 
     func setExpanded(_ value: Bool, animated: Bool = true) {
@@ -574,8 +545,7 @@ final class PanelController: ObservableObject {
             let armed = !alignRight || keepListOpen
             if rowButtonsArmed != armed { rowButtonsArmed = armed }
         } else {
-            if !store.query.isEmpty { store.query = "" }
-            // The search box may hold the keyboard, and this window stays on screen: hand it back.
+            // The list may hold the keyboard, and this window stays on screen: hand it back.
             if listPanel.isKeyWindow {
                 listPanel.makeFirstResponder(nil)
                 listPanel.orderOut(nil)
@@ -697,16 +667,16 @@ final class PanelController: ObservableObject {
     /// Nil when it has none in view (its group is folded, or it is further down than the list shows).
     func stripSlot(of id: String) -> CGFloat? {
         guard let top = rowTop(of: id), top + Metrics.row <= scrollHeight else { return nil }
-        return Metrics.header + Metrics.search + top + Metrics.row / 2
+        return Metrics.header + top + Metrics.row / 2
     }
 
     // MARK: - The list's size (both modes)
 
-    /// How far below the top of the sessions a session's row begins, with the list not searched and
+    /// How far below the top of the sessions a session's row begins, with the list
     /// scrolled to its top (as the closed strip always is). Nil for one in a folded group: it has no row.
     private func rowTop(of id: String) -> CGFloat? {
         var y: CGFloat = 0
-        for group in store.allGroups {
+        for group in store.groups {
             y += group.headed ? Metrics.groupLabel : Metrics.pinnedTop
             if store.isFolded(group.label) { continue }
             for session in group.sessions {
@@ -722,7 +692,7 @@ final class PanelController: ObservableObject {
     /// always four rows, so it never grows or shrinks by itself; only the arrow under them shows more.
     /// (`card` is Meow's "needs you" card: the arrow says it now.)
     private func fitList(room: CGFloat) -> (scroll: CGFloat, rest: CGFloat, card: String?) {
-        var rest = Metrics.header + Metrics.search + Metrics.arrow + Metrics.bottom
+        var rest = Metrics.header + Metrics.arrow + Metrics.bottom
         if store.desktopNeedsPermission { rest += Metrics.cardTop + Metrics.card }
         if store.sharedFolder != nil { rest += Metrics.cardTop + Metrics.card }
         let hidden = store.sessions.filter { s in rowTop(of: s.id).map { $0 + Metrics.row > Metrics.four } ?? true }
@@ -752,9 +722,8 @@ final class PanelController: ObservableObject {
         let current = generation
         let finish = { [weak self] in
             guard let self, self.generation == current else { return }
-            // Closing the list's window also hands the keyboard back, if the search box had it.
+            // Closing the list's window also hands the keyboard back, if it had it.
             self.listPanel.orderOut(nil)
-            if !self.store.query.isEmpty { self.store.query = "" }
             // Keep the views a while: opening again soon is then instant.
             let work = DispatchWorkItem { [weak self] in
                 guard let self, self.generation == current else { return }
@@ -1181,7 +1150,7 @@ enum Metrics {
     /// Room around the list, inside its window, for the list's shadow and its opening movement.
     static let shadowRoom: CGFloat = 30
     static let maxListHeight: CGFloat = 640
-    // The list's grid. Filled shapes (search box, row highlight, cards) start `gutter` from the list's
+    // The list's grid. Filled shapes (row highlight, cards) start `gutter` from the list's
     // edge, and what is inside them starts `inner` further in. So every symbol stands in one column
     // (from `margin`, `symbol` wide), every text starts on one line after it, and whatever is at the
     // right ends `margin` from the right edge. The top keeps the same distance as the sides.
@@ -1193,14 +1162,11 @@ enum Metrics {
     static let symbolGap: CGFloat = 10
     /// Header: the margin above it, the mark, and the line that parts it from the sessions.
     static let header: CGFloat = margin + symbol + 14
-    static let searchField: CGFloat = 32
-    /// The search box stands in the header: it takes no height of its own.
-    static let search: CGFloat = 0
     /// A group's header: taller than its text, which sits at its foot, so a label is nearer its own rows
     /// than the rows above it (25.5 pt of air above, 14 below, rows 19.5 apart) and reads as theirs.
     static let groupLabel: CGFloat = 32
     static let row: CGFloat = 48
-    /// Corner radius of what lies on the list (a row's plate, the search box, a card): half a row, so a
+    /// Corner radius of what lies on the list (a row's plate, a card): half a row, so a
     /// plate's ends run round its symbol at the same distance all the way (`inner` + half a `symbol`).
     /// Anything lower than a row is simply round at the ends.
     static let plate: CGFloat = row / 2

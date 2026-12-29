@@ -8,7 +8,7 @@ enum KeyRules {
     }
 
     /// The rows the keyboard moves over, top to bottom: every row the list shows. Group headers are not
-    /// rows, and a folded group has none (a search unfolds every group).
+    /// rows, and a folded group has none.
     static func rows(in groups: [SessionGroup], folded: (String) -> Bool) -> [Session] {
         groups.flatMap { folded($0.label) ? [] : $0.sessions }
     }
@@ -70,8 +70,7 @@ enum NeedsYouOrder {
         static func < (a: Mark, b: Mark) -> Bool { a.since != b.since ? a.since < b.since : a.id < b.id }
     }
 
-    /// Every session that needs you, longest waiting first. All of them: in folded groups too, and
-    /// whatever the search box holds.
+    /// Every session that needs you, longest waiting first. All of them: in folded groups too.
     static func order(_ sessions: [Session]) -> [Session] {
         sessions.filter { $0.status == .waiting }.sorted { Mark($0) < Mark($1) }
     }

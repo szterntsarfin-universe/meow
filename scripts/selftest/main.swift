@@ -617,6 +617,20 @@ func rules() {
         check("open list: same height as the strip", panel.listRect.height == empty)
         check("the arrow opens the rest", press("Show", in: panel.listPanel)); await pause(0.8)
         shot("list-all", panel.listPanel)
+        // The keyboard (⌃⌥J): the list takes it with nothing in it to type in, the arrows move, Esc gives it back.
+        func key(_ code: Int) -> Bool {
+            panel.handleKey(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                             windowNumber: panel.listPanel.windowNumber, context: nil, characters: "",
+                                             charactersIgnoringModifiers: "", isARepeat: false, keyCode: UInt16(code))!)
+        }
+        panel.toggleKeyboard(); await pause(0.15)
+        let chosen = panel.keys.selected
+        check("the keyboard: the list takes it, on a session that needs you", panel.listPanel.isKeyWindow
+            && panel.store.sessions.first { $0.id == chosen }?.status == .waiting)
+        shot("keyboard", panel.listPanel)
+        check("the keyboard: down moves on, a letter does nothing", key(125) && panel.keys.selected != chosen && key(0))
+        check("the keyboard: Esc gives it back", key(53) && !panel.listPanel.isKeyWindow && !panel.keys.active)
+        await pause(0.2)
         // (The header's buttons, from the right: the grip, the x, minimize.)
         func header(_ fromRight: CGFloat) {
             click(NSPoint(x: panel.listPanel.frame.width - Metrics.shadowRoom - Metrics.margin - fromRight,

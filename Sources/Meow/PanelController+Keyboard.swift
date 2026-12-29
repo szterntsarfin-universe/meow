@@ -4,10 +4,9 @@ import Carbon.HIToolbox
 /// The keyboard: ⌃⌥J opens the list with the keyboard on it, ⌃⌥N goes to the next session that needs
 /// you. Opened by the mouse, the list never takes the keyboard: your terminal keeps your keystrokes.
 ///
-/// "The list has the keyboard" is "the list's window is key", however that came about (⌃⌥J, or a click
-/// in the search box). It ends however the window stops being key: Esc in the empty search box, ⌃⌥J
-/// again, a click elsewhere, going to a session, the list closing. Focus stays in the search box all
-/// along: ↑, ↓ and Return are caught on their way to it, so typing still searches.
+/// "The list has the keyboard" is "the list's window is key", however that came about (⌃⌥J). It
+/// ends however the window stops being key: Esc, ⌃⌥J again, a click elsewhere, going to a session, the
+/// list closing.
 extension PanelController {
     /// Called once, when the panel is set up.
     func watchKeys() {
@@ -27,7 +26,7 @@ extension PanelController {
 
     /// The list changed: the selection follows.
     func keysFollowList() {
-        keys.update(rows: keyboardRows, query: store.query)
+        keys.update(rows: keyboardRows)
     }
 
     // MARK: - ⌃⌥J
@@ -49,38 +48,13 @@ extension PanelController {
         // Key first: from here on nothing closes the list under the hover rules (it has the keyboard).
         listPanel.makeKey()
         if !listPanel.isKeyWindow { listPanel.makeKeyAndOrderFront(nil) }
-        focusSearch(tries: 4)
     }
 
-    /// Ends the keyboard's turn: the search clears, the keyboard goes back to the app that had it, and
+    /// Ends the keyboard's turn: the keyboard goes back to the app that had it, and
     /// (`close`, unless the list is kept open) the list closes.
     func leaveKeyboard(close: Bool) {
-        if !store.query.isEmpty { store.query = "" }
-        leaveSearch()
+        giveKeyboardBack()
         if close, !keepListOpen { setExpanded(false) }
-    }
-
-    /// Puts the caret in the search box. The round widget's list may be built only on the next turn,
-    /// so this looks again a few times.
-    private func focusSearch(tries: Int) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.03) { [weak self] in
-            guard let self, self.listPanel.isKeyWindow, let root = self.listPanel.contentView else { return }
-            guard let field = Self.searchField(in: root) else {
-                if tries > 1 { self.focusSearch(tries: tries - 1) }
-                return
-            }
-            let editing = (self.listPanel.firstResponder as? NSTextView)?.delegate === field
-            if !editing { self.listPanel.makeFirstResponder(field) }
-        }
-    }
-
-    /// The list's search box: the one text field in it that can be typed in.
-    static func searchField(in view: NSView) -> NSTextField? {
-        for sub in view.subviews {
-            if let field = sub as? NSTextField, field.isEditable { return field }
-            if let found = searchField(in: sub) { return found }
-        }
-        return nil
     }
 
     /// A widget about to be hidden again (see `keyboardEnded`) stays: the keyboard is back on it.
@@ -93,7 +67,7 @@ extension PanelController {
 
     private func keyboardBegan() {
         keepForThisUse()
-        keys.begin(rows: keyboardRows, query: store.query)
+        keys.begin(rows: keyboardRows)
         guard keys.monitor == nil else { return }
         keys.monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self, event.window === self.listPanel, self.handleKey(event) else { return event }
@@ -120,11 +94,8 @@ extension PanelController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
     }
 
-    /// The keys the list takes from the search box. Everything else (letters, Esc, editing keys) goes on
-    /// to it as before.
-    private func handleKey(_ event: NSEvent) -> Bool {
-        // A word being put together with an input method keeps its keys.
-        if let editor = listPanel.firstResponder as? NSTextView, editor.hasMarkedText() { return false }
+    /// The keys the list answers. Other plain keys do nothing (unanswered, each would beep).
+    func handleKey(_ event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .control, .option, .shift])
         switch (Int(event.keyCode), modifiers) {
         case (kVK_UpArrow, []): keys.move(.up)
@@ -132,7 +103,9 @@ extension PanelController {
         case (kVK_UpArrow, .option): keys.move(.first)
         case (kVK_DownArrow, .option): keys.move(.last)
         case (kVK_Return, []), (kVK_ANSI_KeypadEnter, []): goToSelected()
-        default: return false
+        case (kVK_Escape, []): giveKeyboardBack()
+        case (kVK_Tab, _), (kVK_Space, _): return false
+        default: return modifiers.isEmpty || modifiers == .shift
         }
         return true
     }

@@ -3,7 +3,7 @@ import Combine
 import SwiftUI
 
 /// The list while it has the keyboard: which row is selected, and where ⌃⌥N went last. The list has
-/// the keyboard while its window is key (⌃⌥J, or a click in the search box); only then is a selection
+/// the keyboard while its window is key (⌃⌥J); only then is a selection
 /// drawn. With the mouse alone the list looks as it always did.
 final class ListKeyboard: ObservableObject {
     /// The list's window is key: the keys go to the list.
@@ -32,7 +32,6 @@ final class ListKeyboard: ObservableObject {
     var observers: [NSObjectProtocol] = []
 
     private var rows: [String] = []
-    private var query = ""
     private var serial = 0
     /// Where the pointer was when the keyboard last moved the selection (or the pointer did). A row
     /// coming under a pointer that has not moved since (the list scrolled, or rows moved) is not chosen.
@@ -47,9 +46,8 @@ final class ListKeyboard: ObservableObject {
     }
 
     /// The list took the keyboard: the selection starts on the first row that needs you.
-    func begin(rows list: [Session], query text: String) {
+    func begin(rows list: [Session]) {
         rows = list.map(\.id)
-        query = text
         pointer = NSEvent.mouseLocation
         selected = KeyRules.start(list)
         if !active { active = true }
@@ -62,22 +60,12 @@ final class ListKeyboard: ObservableObject {
         if selected != nil { selected = nil }
     }
 
-    /// The list changed. Typing puts the selection on the first result; otherwise it stays with its
-    /// session wherever that went.
-    func update(rows list: [Session], query text: String) {
+    /// The list changed. The selection stays with its session wherever that went.
+    func update(rows list: [Session]) {
         let ids = list.map(\.id)
-        defer {
-            rows = ids
-            query = text
-        }
+        defer { rows = ids }
         guard active else { return }
-        let next: String?
-        if text != query {
-            next = ids.first
-            if let next { ask(next, animated: false) }
-        } else {
-            next = KeyRules.follow(selected, from: rows, to: ids) ?? KeyRules.start(list)
-        }
+        let next = KeyRules.follow(selected, from: rows, to: ids) ?? KeyRules.start(list)
         if next != selected { selected = next }
     }
 
@@ -105,7 +93,7 @@ final class ListKeyboard: ObservableObject {
 }
 
 extension Theme {
-    /// The plate of the row (and the search box) that has the keyboard: a step brighter than `raised`.
+    /// The plate of the row that has the keyboard: a step brighter than `raised`.
     static let selected = Color(hex: 0xB9A8FF).opacity(0.14)
     /// The white rim round the row that has the keyboard, lit from above. A little quieter on the solid
     /// panel than on glass. The only outlined thing in the list: an outline means "this has the keyboard".

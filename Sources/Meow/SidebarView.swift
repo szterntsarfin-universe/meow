@@ -73,15 +73,8 @@ struct SessionList: View {
             FadingScroll(height: controller.scrollHeight, iconColumn: Metrics.margin + Metrics.symbol + 5, reveal: keys.reveal) {
                 VStack(alignment: .leading, spacing: 0) {
                     if groups.isEmpty {
-                        // The list keeps its height while you search, so an empty result shows in place.
-                        VStack(spacing: 6) {
-                            if !store.query.isEmpty {
-                                Image(systemName: "magnifyingglass")
-                                    .font(.system(size: 18, weight: .medium))
-                            }
-                            Text(store.query.isEmpty ? "No open Claude sessions" : "No results found")
-                                .font(.system(size: 12))
-                        }
+                        Text("No open Claude sessions")
+                        .font(.system(size: 12))
                         .ink(.quiet)
                         .frame(maxWidth: .infinity, minHeight: controller.scrollHeight, maxHeight: controller.scrollHeight)
                     }
@@ -132,9 +125,7 @@ struct SessionList: View {
                 }
                 // One motion for the whole list, as its height has: a row or group that comes, goes or
                 // changes place, or a group that folds, moves everything under it at the same pace, so
-                // nothing jumps ahead and slides over a row still on its way. A search filters at once: as you
-                // type, the list is the answer, not a motion to wait for.
-                .animation(nil, value: store.query)
+                // nothing jumps ahead and slides over a row still on its way.
                 .animation(PanelController.reduceMotion ? nil : PanelController.stripMotion,
                            value: groups.map { [$0.label] + (store.isFolded($0.label) ? [] : $0.sessions.map(\.id)) })
                 .padding(.horizontal, Metrics.gutter)
@@ -189,16 +180,19 @@ struct SessionList: View {
         return card
     }
 
-    /// Goes to a session. A search has then done its work: it ends, so the list can close again.
-    private func go(to session: Session) {
-        controller.go(to: session)
-        if !store.query.isEmpty { store.query = "" }
-    }
+    /// Goes to a session.
+    private func go(to session: Session) { controller.go(to: session) }
 
     /// The mark and the name. It is also the handle the open list is moved by.
     private var header: some View {
         HStack(spacing: Metrics.symbolGap) {
             CatView(mood: .own(0)).frame(width: Metrics.symbol, height: Metrics.symbol)
+            // (With the keyboard on the list it says what the keys do: it is how one learns them.)
+            Text(keys.active ? "\u{2191}\u{2193} to move \u{00B7} \u{21A9} to go" : "Meow")
+                .font(.system(size: 13, weight: keys.active ? .regular : .semibold))
+                .foregroundColor(.white)
+                .lineLimit(1)
+                .besideIcons()
             Spacer(minLength: 0)
             Color.clear.frame(width: 50, height: 1) // (the two buttons, above the handle)
             Grip()
@@ -216,15 +210,6 @@ struct SessionList: View {
         .overlay(DragHandle(onDrag: { controller.listDragChanged() }, onEnd: { controller.listDragEnded() })
             .pointer(.openHand, menu: true)
             .help("Drag to move Meow"))
-        // The search box, only while the list is open: in the header, so opening moves no cat.
-        // (↑, ↓ and Return are the list's: see PanelController+Keyboard.swift.) Esc on an empty box gives the keyboard back.
-        .overlay(alignment: .topLeading) {
-            SearchBox(query: $store.query, keyboard: keys.active, onLeave: { controller.leaveSearch() })
-                .frame(width: Metrics.listWidth - 2 * Metrics.margin - Metrics.symbol - 82)
-                .padding(.leading, Metrics.margin + Metrics.symbol + 8)
-                .padding(.top, Metrics.margin)
-                .besideIcons()
-        }
         .overlay(alignment: .topTrailing) {
             let strip = controller.style == .strip
             HStack(spacing: 0) {
@@ -234,7 +219,7 @@ struct SessionList: View {
                 HeaderButton(symbol: "xmark", name: "Hide Meow") { controller.hideWithNote() }
             }
             .padding(.top, Metrics.margin)
-            .padding(.trailing, Metrics.margin + 16) // (midway between the search box and the dots)
+            .padding(.trailing, Metrics.margin + 16) // (beside the dots)
             .besideIcons()
         }
     }
@@ -513,73 +498,6 @@ struct GroupHeader: View {
             .padding(.horizontal, 6)
             .frame(height: 16)
             .background(Capsule().fill(fill))
-    }
-}
-
-/// Filters the list as you type. Esc clears it.
-struct SearchBox: View {
-    @Binding var query: String
-    /// The list has the keyboard: the plate is a step brighter, and the prompt says what the keys do.
-    var keyboard = false
-    /// Esc was pressed with nothing typed.
-    var onLeave: () -> Void = {}
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .ink(.quiet)
-                .frame(width: 18)
-            TextField("", text: $query)
-                .textFieldStyle(.plain)
-                .font(.system(size: 13))
-                .foregroundColor(.white)
-                .onExitCommand { if query.isEmpty { onLeave() } else { query = "" } }
-                .accessibilityLabel("Search sessions")
-                // (Its prompt is drawn here: the system's own is too faint to read on this ground.)
-                .overlay(alignment: .leading) {
-                    SearchPrompt(keyboard: keyboard)
-                        .opacity(query.isEmpty ? 1 : 0)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
-                .besideIcons()
-                .pointer(.iBeam, menu: true)
-            if !query.isEmpty {
-                Button { query = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.system(size: 12))
-                        .ink(.quiet)
-                }
-                .buttonStyle(.plain)
-                .frame(width: 12) // (ends on the list's margin, like the rows' buttons)
-                .contentShape(Rectangle().inset(by: -8))
-                .pointer(.pointingHand)
-                .help("Clear search")
-                .accessibilityLabel("Clear search")
-            }
-        }
-        .padding(.horizontal, Metrics.inner)
-        .frame(height: Metrics.searchField)
-        .background(Self.plate(keyboard: keyboard))
-    }
-
-    static func plate(keyboard: Bool) -> some View {
-        RoundedRectangle(cornerRadius: Metrics.plate, style: .continuous).fill(keyboard ? Theme.selected : Theme.raised)
-    }
-}
-
-/// The search box's prompt. While the list has the keyboard it says what the keys do (it is how one
-/// learns them), a little after the caret.
-struct SearchPrompt: View {
-    var keyboard = false
-
-    var body: some View {
-        Text(keyboard ? "\u{2191}\u{2193} to move \u{00B7} \u{21A9} to go" : "Search sessions")
-            .font(.system(size: 13))
-            .ink(.quiet)
-            .lineLimit(1)
-            .padding(.leading, keyboard ? 3 : 0)
     }
 }
 

@@ -200,14 +200,6 @@ struct Session: Identifiable, Equatable, Codable {
         }
         return status == .done ? text + " ago" : text
     }
-
-    func matches(_ words: [String]) -> Bool {
-        let haystack = [title, project, account, kind.label, sourceLabel, status.label]
-            .joined(separator: " ")
-        return words.allSatisfy {
-            haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil
-        }
-    }
 }
 
 struct SessionGroup: Identifiable {

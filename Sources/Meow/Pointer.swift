@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// The mouse pointer over Meow says what the thing under it does: a hand on what opens something, an
-/// open hand on what moves Meow (closed while it moves), the text beam on the search box, the menu
+/// open hand on what moves Meow (closed while it moves), the menu
 /// pointer while ⌃ is held over something a ⌃-click opens a menu on, and the Dock's "poof" once a pop-up
 /// is swiped far enough to go away when let go.
 ///
