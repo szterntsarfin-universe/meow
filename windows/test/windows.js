@@ -11,7 +11,9 @@ const before = '{"model":"x"}'
 fs.mkdirSync(path.join(conf, 'sessions'), { recursive: true }); fs.mkdirSync(shots, { recursive: true }); fs.writeFileSync(settings, before)
 
 const user = koffi.load('user32.dll')
-const place = user.func('bool __stdcall SetCursorPos(int x, int y)'), mouse = user.func('void __stdcall mouse_event(uint32 f, uint32 x, uint32 y, uint32 d, uintptr_t e)')
+const mouse = user.func('void __stdcall mouse_event(uint32 f, uint32 x, uint32 y, uint32 d, uintptr_t e)'), metric = user.func('int __stdcall GetSystemMetrics(int i)')
+// (Moves as a mouse does. SetCursorPos only puts the pointer somewhere, and programs that listen for the mouse are not told.)
+const place = (x, y) => mouse(0x8001, Math.ceil(x * 65536 / metric(0)), Math.ceil(y * 65536 / metric(1)), 0, 0)
 const key = user.func('void __stdcall keybd_event(uint8 k, uint8 s, uint32 f, uintptr_t e)'), frontWindow = user.func('intptr_t __stdcall GetForegroundWindow()')
 const titleOf = user.func('int __stdcall GetWindowTextW(intptr_t h, _Out_ uint8 *t, int n)'), bring = user.func('bool __stdcall SetForegroundWindow(intptr_t h)')
 const find = user.func('intptr_t __stdcall FindWindowW(str16 c, str16 t)')
@@ -26,7 +28,7 @@ async function click(x, y) { place(x - 3, y); await wait(150); place(x, y); awai
 function snap(name, ...box) {
   const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'snap.ps1'), path.join(shots, `${++pictures}-${name}.png`), ...box.map(String)], { encoding: 'utf8' })
   const at = /button (\d+) (\d+)/.exec(out), area = /area (\S+) (\S+) (\S+) (\S+)/.exec(out)
-  return { button: at && [+at[1], +at[2]], right: +area[3], bottom: +area[4], top: +area[2] }
+  return { dark: /dark/.test(out), button: at && [+at[1], +at[2]], right: +area[3], bottom: +area[4], top: +area[2] }
 }
 const lines = () => { const hooks = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks || {}; return Object.values(hooks).flat().flatMap(g => g.hooks) }
 const post = (where, event) => {
@@ -72,7 +74,9 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   let answer = null; const asked = post('ask', event).then(t => { answer = t })
   await wait(1500); const at = snap('cat')
   const x = at.right - 43, y = at.top + 234
-  place(x, y); await wait(1000); snap('list'); place(200, 200); await wait(1000)
+  place(x, y); await wait(1000); const wide = snap('list')
+  check('under the mouse the list opens', wide.dark)
+  place(200, 200); await wait(1000)
   await click(x, y)
   const was = front(), card = snap('card', at.right - 526, at.top + 200, at.right - 86, at.bottom)
   check('a click on the cat opens its card, and takes nothing from the window in use', !!card.button && answer === null && !/^Meow$/.test(was), { card, was })
@@ -82,6 +86,8 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   for (const [id, name] of [['s', 'Classic'], ['t', 'Terminal']]) {
     if (id !== 's') await post('event', { session_id: id, hook_event_name: 'UserPromptSubmit', prompt: name })
     await post('event', { session_id: id, hook_event_name: 'Stop', last_assistant_message: 'The tests pass.' }); await wait(800)
+    place(200, 660); await wait(600)
+    bring(find('Notepad', null)); await wait(500)
     const before = front()
     await click(x, y)
     const last = snap('last-' + name, at.right - 526, at.top + 200, at.right - 86, at.bottom)
