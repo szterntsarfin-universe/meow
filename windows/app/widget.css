@@ -1,0 +1,89 @@
+/* Meow on Windows: the strip, the list, the card and the minimized paw. */
+#meow { position: absolute; inset: 0; overflow: hidden; pointer-events: none; font: 14px/1.4 'Segoe UI', system-ui, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
+#meow * { box-sizing: border-box; }
+#meow [data-hit] { pointer-events: auto; background: #17141F; border: 1px solid #3A3350; border-radius: 10px; box-shadow: 0 8px 24px rgba(10, 8, 30, .36); }
+#meow button { font: inherit; color: inherit; border: 0; background: none; padding: 0; text-align: left; cursor: default; }
+#meow button:focus-visible { outline: 2px solid #B9A8FF; outline-offset: 1px; }
+#meow [hidden] { display: none !important; }
+#meow svg { display: block; flex: none; }
+#meow .paw { width: 26px; height: 22px; }
+#meow .cat { width: 34px; height: 34px; overflow: visible; }
+
+/* The strip opens into the list: one panel that grows to the left, so no cat changes its height on the screen. */
+#panel { position: absolute; right: 12px; width: 62px; padding: 6px 0 8px; overflow: hidden; transition: width .16s ease-out; }
+#panel.open { width: 372px; }
+#panel > * { width: 370px; }
+.head { display: flex; align-items: center; height: 44px; padding: 0 8px 0 17px; gap: 14px; cursor: grab; touch-action: none; }
+.head.held { cursor: grabbing; }
+.head b { flex: 1; font-size: 15px; font-weight: 600; }
+#meow .icon { width: 32px; height: 32px; border-radius: 4px; display: grid; place-items: center; color: #A59FB8; }
+#meow .icon:hover { background: #2C2839; color: #fff; }
+.icon svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.rule { height: 1px; background: linear-gradient(#3A3350, #3A3350) 14px 0 / calc(100% - 28px) 1px no-repeat; }
+#panel:not(.open) .rule { background-size: 32px 1px; }
+.rows { padding: 5px 5px 0; max-height: 470px; overflow: hidden auto; scrollbar-width: none; }
+#meow .row { position: relative; display: flex; align-items: center; gap: 14px; width: 360px; height: 54px; margin-bottom: 4px; padding: 0 8px; border-radius: 6px; }
+#panel:not(.open) .row { width: 50px; }
+#panel:not(.open) .words, #panel:not(.open) .head b, #panel:not(.open) .head .icon, #panel:not(.open) .more span { visibility: hidden; }
+#meow .row.asks { background: #2C2549; }
+#meow .row:hover, #meow .row.on { background: #2A2638; }
+#meow .row.asks:hover, #meow .row.asks.on { background: #3A3063; }
+.words { flex: 1; min-width: 0; }
+.words div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title { font-size: 15px; font-weight: 600; }
+.row.seen .title { color: #DAD5E8; font-weight: 400; }
+.note { font-size: 13px; color: #A59FB8; }
+.note em { font-style: normal; font-weight: 600; color: #DCD7EE; }
+.asks .note em { color: #B9A8FF; }
+.working .note em { color: #E8916F; }
+.seen .note em { font-weight: 400; color: #A59FB8; }
+#meow .more { display: flex; align-items: center; gap: 14px; height: 30px; padding-left: 13px; font-size: 13px; color: #A59FB8; }
+#meow .more:hover { color: #fff; }
+.more i { display: flex; align-items: center; justify-content: center; gap: 5px; width: 34px; font-style: normal; }
+.more svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.more.less svg { transform: rotate(180deg); }
+.empty { padding: 12px 18px 8px; color: #A59FB8; font-size: 13px; white-space: normal; }
+#panel:not(.open) .empty { visibility: hidden; height: 20px; overflow: hidden; padding: 0; }
+
+#mini { position: absolute; right: 12px; width: 62px; height: 62px; display: grid !important; place-items: center; }
+#mini .paw { width: 30px; height: 25px; }
+#mini:hover { background: #221E2F !important; }
+.count { position: absolute; right: 4px; top: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 4px; background: #7656FA; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; }
+
+#card { position: absolute; right: 86px; width: 440px; max-height: calc(100% - 24px); padding: 20px; display: flex; flex-direction: column; gap: 12px; overflow: hidden auto; scrollbar-width: none; }
+.top { display: flex; gap: 14px; align-items: center; }
+#card .top .cat { width: 48px; height: 48px; }
+.top > div { flex: 1; min-width: 0; }
+.who { font-size: 13px; font-weight: 600; color: #B9A8FF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.what { font-size: 18px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.top .icon { align-self: flex-start; margin: -6px -8px 0 0; }
+.small { font-size: 13px; color: #A59FB8; }
+.box { flex: none; max-height: 190px; overflow: auto; padding: 12px 14px; border-radius: 6px; background: #262231; color: #DCD7EE; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; scrollbar-width: thin; scrollbar-color: #5A5370 transparent; }
+.box.code { font: 13px/1.5 Consolas, ui-monospace, monospace; }
+.box.said { max-height: 104px; }
+.warn { font-size: 14px; color: #FFB4B4; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#meow .do { height: 40px; padding: 0 18px; border-radius: 6px; background: #353044; font-weight: 600; }
+#meow .do:hover { background: #443D58; }
+#meow .do.main { background: #7656FA; }
+#meow .do.main:hover { background: #8468FF; }
+#meow .do:disabled { opacity: .45; }
+#meow .choice { width: 100%; padding: 9px 14px; border-radius: 6px; background: #262231; border: 1.5px solid transparent; }
+#meow .choice:hover { background: #302B40; }
+#meow .choice[aria-pressed=true] { background: #3B2F75; border-color: #9D85FF; }
+.choice b { display: block; font-weight: 600; }
+.choices { display: flex; flex-direction: column; gap: 8px; }
+.answers { padding: 0 0 0 14px; margin: 0; border-left: 3px solid #7656FA; border-radius: 2px; list-style: none; color: #DCD7EE; }
+.answers li { padding: 6px 0; }
+
+#toast { position: absolute; right: 86px; max-width: 340px; padding: 10px 14px; font-size: 13px; color: #DCD7EE; }
+
+/* A working cat fills with pink and empties, a pixel at a time. One that asks hops now and then. */
+@keyframes fill { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }
+@keyframes hop { 0%, 88%, 96%, 100% { transform: none; } 92% { transform: translateY(-3px); } }
+#meow .fill { clip-path: inset(60% 0 0 0); }
+@media (prefers-reduced-motion: no-preference) {
+  #meow .fill { animation: fill 1.6s steps(13) infinite alternate; }
+  #meow .cat.asks { animation: hop 3.4s infinite; }
+}
+@media (prefers-reduced-motion: reduce) { #panel { transition: none; } }

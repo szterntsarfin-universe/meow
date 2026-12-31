@@ -1,5 +1,5 @@
 'use strict'
-// Meow for Windows, step 1: only the connection to Claude Code, with no window yet.
+// Meow for Windows: the connection to Claude Code.
 // Claude Code posts each event to this program (its "http" hooks), with no script in between. A permission request is
 // held open until it is answered here. Nothing leaves the computer: it listens on 127.0.0.1 only and calls no one.
 const http = require('node:http')
@@ -56,26 +56,21 @@ class Bridge {
     req.on('end', () => {
       let event
       try { event = JSON.parse(Buffer.concat(parts).toString('utf8')) } catch { res.writeHead(400).end(); return }
-      this.onEvent(event)
+      const from = String(req.headers['x-entrypoint'] || '') // (where the session runs: a terminal, the Claude app)
+      this.onEvent(event, from)
       if (event.hook_event_name !== 'PermissionRequest' || !this.onAsk) { res.writeHead(200).end(); return }
       this.held.add(res)
       res.on('close', () => { if (this.held.delete(res)) this.onGone(event) }) // (answered in Claude, or stopped)
-      this.onAsk(event, behavior => {
+      // `decision`: { behavior: 'allow' } or 'deny', or null to leave it to Claude's own question.
+      this.onAsk(event, decision => {
         if (!this.held.delete(res)) return false
-        const body = behavior === 'allow' || behavior === 'deny' ? JSON.stringify(decision(behavior)) : ''
+        const body = decision ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } }) : ''
         res.writeHead(200, { 'Content-Type': 'application/json' }).end(body)
         return true
-      })
+      }, from)
     })
   }
 }
-
-const decision = behavior => ({
-  hookSpecificOutput: {
-    hookEventName: 'PermissionRequest',
-    decision: behavior === 'deny' ? { behavior, message: 'The user said no, on the Meow card.' } : { behavior }
-  }
-})
 
 // MARK: Claude Code's settings
 
@@ -97,7 +92,8 @@ function withHooks(settings, { port = PORT, secret }) {
   const all = without(settings)
   all.hooks = { ...all.hooks }
   const add = (event, where, timeout, matcher) => {
-    const hook = { type: 'http', url: `http://127.0.0.1:${port}/${where}`, timeout, headers: { 'X-Meow': secret } }
+    const hook = { type: 'http', url: `http://127.0.0.1:${port}/${where}`, timeout, 
+      headers: { 'X-Meow': secret, 'X-Entrypoint': '$CLAUDE_CODE_ENTRYPOINT' }, allowedEnvVars: ['CLAUDE_CODE_ENTRYPOINT'] }
     all.hooks[event] = [...(all.hooks[event] || []), matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }]
   }
   for (const event of PLAIN) add(event, 'event', 5)

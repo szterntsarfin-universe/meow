@@ -1,0 +1,16 @@
+{
+  "name": "meow-windows",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meow for Windows",
+  "license": "MIT",
+  "main": "app/main.js",
+  "scripts": {
+    "try": "electron . --try",
+    "start": "electron .",
+    "test": "node test/rules.js && electron test/screens.js"
+  },
+  "devDependencies": {
+    "electron": "45.8.3"
+  }
+}

@@ -9,6 +9,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { spawn, spawnSync } = require('node:child_process')
 const { Bridge, connect, disconnect, newSecret } = require('../bridge')
+const { model, COMMAND } = require('./model')
 
 const claude = process.argv[2]
 const version = String(spawnSync(claude, ['--version']).stdout).trim()
@@ -17,35 +18,6 @@ let failures = 0
 const check = (name, ok, more = '') => { if (!ok) failures++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok || !more ? '' : '\n      ' + more}`) }
 const listen = server => new Promise(done => server.listen(0, '127.0.0.1', () => done(server.address().port)))
 const wait = ms => new Promise(done => setTimeout(done, ms))
-
-const COMMAND = `node -e "require('fs').writeFileSync('ran.txt','yes')"`
-const model = http.createServer((req, res) => {
-  let text = ''
-  req.on('data', part => { text += part })
-  req.on('end', () => {
-    let ask = {}
-    try { ask = JSON.parse(text) } catch {}
-    if (!req.url.startsWith('/v1/messages')) { res.writeHead(404, { 'Content-Type': 'application/json' }).end('{}'); return }
-    if (req.url.includes('count_tokens')) { res.writeHead(200, { 'Content-Type': 'application/json' }).end('{"input_tokens":10}'); return }
-    const shell = ['Bash', 'PowerShell'].find(name => (ask.tools || []).some(t => t.name === name))
-    const answered = JSON.stringify(ask.messages || []).includes('"tool_result"')
-    const block = shell && !answered
-      ? { type: 'tool_use', id: 'toolu_meow1', name: shell, input: { command: COMMAND, description: 'Write a small test file' } }
-      : { type: 'text', text: 'Done.' }
-    const stop = block.type === 'tool_use' ? 'tool_use' : 'end_turn'
-    const message = { id: 'msg_meow', type: 'message', role: 'assistant', model: ask.model, content: [], stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 } }
-    if (!ask.stream) { res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ ...message, content: [block], stop_reason: stop })); return }
-    res.writeHead(200, { 'Content-Type': 'text/event-stream' })
-    const send = (type, data) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`)
-    send('message_start', { message })
-    send('content_block_start', { index: 0, content_block: block.type === 'text' ? { type: 'text', text: '' } : { ...block, input: {} } })
-    send('content_block_delta', { index: 0, delta: block.type === 'text' ? { type: 'text_delta', text: block.text } : { type: 'input_json_delta', partial_json: JSON.stringify(block.input) } })
-    send('content_block_stop', { index: 0 })
-    send('message_delta', { delta: { stop_reason: stop, stop_sequence: null }, usage: { output_tokens: 5 } })
-    send('message_stop', {})
-    res.end()
-  })
-})
 
 /** A proxy, as many offices have: it passes requests on, and notes what it was shown. */
 const seen = []
@@ -95,7 +67,7 @@ async function meow(name, onAsk) {
 }
 
 async function main() {
-  const modelPort = await listen(model), proxyPort = await listen(proxy)
+  const modelPort = await listen(model()), proxyPort = await listen(proxy)
 
   // The settings file: what was there stays, and comes back.
   const folder = path.join(root, 'settings'), file = path.join(folder, 'settings.json')
@@ -113,8 +85,8 @@ async function main() {
   check('settings: a file it cannot read is left alone', threw && fs.readFileSync(file, 'utf8') === '{ broken')
 
   const [yes, no, slow, office, closed] = await Promise.all([
-    meow('allow', (_, answer) => answer('allow')), meow('deny', (_, answer) => answer('deny')),
-    meow('slow', async (_, answer) => { await wait(8000); answer('allow') }), meow('office', (_, answer) => answer('allow')), meow('closed', () => {})])
+    meow('allow', (_, answer) => answer({ behavior: 'allow' })), meow('deny', (_, answer) => answer({ behavior: 'deny', message: 'No' })),
+    meow('slow', async (_, answer) => { await wait(8000); answer({ behavior: 'allow' }) }), meow('office', (_, answer) => answer({ behavior: 'allow' })), meow('closed', () => {})])
   await closed.bridge.stop()
 
   check('only Claude Code is let in: no secret, a web page, another name', (await Promise.all([

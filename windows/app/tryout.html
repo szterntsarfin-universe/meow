@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Meow for Windows: try-out</title>
+<link rel="stylesheet" href="widget.css">
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
+.guide { padding: 20px 32px; color: #1F2633; font: 15px/1.45 'Segoe UI', system-ui, sans-serif; }
+.guide h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
+.guide p { margin: 0 0 14px; }
+.guide ol { margin: 0 0 18px; padding-left: 22px; }
+.guide li { margin-bottom: 9px; }
+.tools { display: flex; gap: 10px; }
+.tools button { height: 40px; padding: 0 16px; border: 1px solid #9AA5B8; border-radius: 6px; background: #fff; color: #1F2633; font: 600 14px 'Segoe UI', system-ui, sans-serif; }
+.tools button:hover { background: #E6EAF2; }
+</style>
+</head>
+<body>
+<div style="position: fixed; inset: 0; width: 100%; height: 100vh; box-sizing: border-box; overflow: hidden; background: #5C8FC7; font-family: 'Segoe UI', system-ui, sans-serif">
+<svg aria-hidden="true" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1200 750" style="position: absolute; left: 0; top: 0"><path d="M0 430C260 300 420 560 720 430S1060 240 1200 330V750H0Z" fill="#4A7DB8"/><path d="M0 590C300 470 520 690 800 570S1100 460 1200 500V750H0Z" fill="#3A6AA5"/></svg>
+<div style="position: absolute; left: 70px; top: 56px; width: 680px; height: 560px; border-radius: 8px; background: #F7F8FB; box-shadow: 0 14px 40px rgba(10,20,50,.3); overflow: hidden">
+<div style="display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 16px; background: #E6EAF2; font-size: 13px; color: #333A48"><span>Try-out: what to click</span><div style="display: flex; gap: 26px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1 6h10"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1.5 1.5h9v9h-9z"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></div></div>
+<div class="guide">
+<h1>Meow for Windows</h1>
+<p>A pretend PC with made-up sessions. The cats on the right are the real Windows widget, so click anything.</p>
+<ol>
+<li><b>Move the mouse over the cats.</b> The list opens.</li>
+<li><b>Click a pink cat with a ?</b> Answer it. The cat goes to work, then finishes.</li>
+<li><b>Click the cat that wants to delete a folder.</b> There is no Allow here, on purpose.</li>
+<li><b>Click a finished cat</b> to read its last message. It turns gray.</li>
+<li><b>Minimize it</b> with the line at the top of the list, then click the paw.</li>
+<li><b>Hide it</b> with the x, then click the paw by the clock.</li>
+<li><b>Drag the word Meow</b> up or down to move it.</li>
+</ol>
+<div class="tools"><button type="button" id="again">Start over</button><button type="button" id="ask">A new question arrives</button></div>
+</div></div>
+<div style="position: absolute; left: 0; bottom: 0; width: 100%; height: 48px; box-sizing: border-box; background: #E3EBF6; border-top: 1px solid #C5D3E6">
+<div style="position: absolute; left: 0; right: 0; top: 11px; display: flex; justify-content: center; gap: 16px"><div aria-hidden="true" style="width: 26px; height: 26px; border-radius: 6px; background: #3B6FD4"></div><div aria-hidden="true" style="width: 26px; height: 26px; border-radius: 6px; background: #E2B04A"></div><div aria-hidden="true" style="width: 26px; height: 26px; border-radius: 6px; background: #3F9C8F"></div><div aria-hidden="true" style="width: 26px; height: 26px; border-radius: 6px; background: #2B2F3A"></div></div>
+<div style="position: absolute; right: 18px; top: 0; height: 47px; display: flex; align-items: center; gap: 16px; color: #1F2633; font-size: 12px; line-height: 1.35">
+<button type="button" id="tray" title="Meow" aria-label="Show Meow" style="display: flex; align-items: center; justify-content: center; width: 34px; height: 34px; border: 0; padding: 0; border-radius: 6px; background: #17141F"><svg role="img" aria-label="Meow" width="19" height="16" viewBox="0 0 12 10" shape-rendering="crispEdges" style="flex: none; display: block"><rect x="0" y="2" width="2" height="3" fill="#FF93AE"/><rect x="3" y="0" width="2" height="3" fill="#FF93AE"/><rect x="7" y="0" width="2" height="3" fill="#FF93AE"/><rect x="10" y="2" width="2" height="3" fill="#FF93AE"/><rect x="4" y="4" width="4" height="1" fill="#FF93AE"/><rect x="3" y="5" width="6" height="1" fill="#FF93AE"/><rect x="2" y="6" width="8" height="3" fill="#FF93AE"/><rect x="3" y="9" width="2" height="1" fill="#FF93AE"/><rect x="7" y="9" width="2" height="1" fill="#FF93AE"/></svg></button>
+<div style="text-align: right"><div id="clock">10:24</div><div id="day">31/12/2026</div></div></div></div></div>
+<div id="meow" style="position: fixed; bottom: 48px"></div>
+<script src="cats.js"></script>
+<script src="demo.js"></script>
+<script src="widget.js"></script>
+</body>
+</html>
