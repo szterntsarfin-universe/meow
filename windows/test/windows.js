@@ -53,8 +53,11 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   await wait(5000)
 
   // A session in a window of its own, with another window in front of it.
-  const node = spawn('conhost.exe', [process.execPath, '-e', 'process.title = "Session window"; setInterval(() => {}, 1000); require("fs").writeFileSync(process.argv[1], String(process.pid))', path.join(root, 'pid')], { detached: true, stdio: 'ignore' })
-  await until(() => fs.existsSync(path.join(root, 'pid')))
+const script = path.join(root, 'session.js')
+  fs.writeFileSync(script, 'process.title = "Session window"; setInterval(() => {}, 1000); require("fs").writeFileSync(require("path").join(__dirname, "pid"), String(process.pid))')
+  const node = spawn('conhost.exe', [process.execPath, script], { detached: true, stdio: 'ignore' })
+  check('(the stand-in session opened)', await until(() => fs.existsSync(path.join(root, 'pid'))))
+  await wait(500)
   const pid = +fs.readFileSync(path.join(root, 'pid'), 'utf8')
   fs.writeFileSync(path.join(conf, 'sessions', pid + '.json'), JSON.stringify({ sessionId: 's', pid }))
   const other = spawn('notepad.exe', { detached: true, stdio: 'ignore' }); await wait(2500)
