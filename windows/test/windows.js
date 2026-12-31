@@ -52,15 +52,20 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   check('yes connects it', await until(() => lines().length === 9), fs.readFileSync(settings, 'utf8'))
   await wait(5000)
 
-  // A session in a window of its own, with another window in front of it.
-const script = path.join(root, 'session.js')
-  fs.writeFileSync(script, 'process.title = "Session window"; setInterval(() => {}, 1000); require("fs").writeFileSync(require("path").join(__dirname, "pid"), String(process.pid))')
-  const node = spawn('conhost.exe', [process.execPath, script], { detached: true, stdio: 'ignore' })
-  check('(the stand-in session opened)', await until(() => fs.existsSync(path.join(root, 'pid'))))
-  await wait(500)
-  const pid = +fs.readFileSync(path.join(root, 'pid'), 'utf8')
-  fs.writeFileSync(path.join(conf, 'sessions', pid + '.json'), JSON.stringify({ sessionId: 's', pid }))
-  const other = spawn('notepad.exe', { detached: true, stdio: 'ignore' }); await wait(2500)
+  // Two sessions, in a classic console window and in the terminal Windows itself picks, with another window in front.
+  const script = path.join(root, 'session.js'), started = []
+  fs.writeFileSync(script, 'const name = process.argv[2]; process.title = name + " session"; setInterval(() => {}, 1000); require("fs").writeFileSync(require("path").join(__dirname, name), String(process.pid))')
+  const launch = (program, ...args) => execFileSync('powershell', ['-NoProfile', '-Command', `Start-Process '${program}'${args.length ? ` -ArgumentList '${args.map(a => `"${a}"`).join(' ')}'` : ''}`], { stdio: 'ignore' })
+  for (const [id, name, ...how] of [['s', 'Classic', 'conhost.exe', process.execPath], ['t', 'Terminal', process.execPath]]) {
+    launch(...how, script, name)
+    const opened = await until(() => fs.existsSync(path.join(root, name)))
+    check(`(a stand-in session opened: ${name})`, opened)
+    if (!opened) continue
+    await wait(500)
+    const pid = +fs.readFileSync(path.join(root, name), 'utf8'); started.push(pid)
+    fs.writeFileSync(path.join(conf, 'sessions', pid + '.json'), JSON.stringify({ sessionId: id, pid }))
+  }
+  launch('notepad.exe'); await wait(3000)
 
   await post('event', { session_id: 's', hook_event_name: 'UserPromptSubmit', prompt: 'Website: login page' })
   const event = { session_id: 's', hook_event_name: 'PermissionRequest', tool_name: 'PowerShell', tool_input: { command: 'npm test', description: 'Run the tests' } }
@@ -74,12 +79,16 @@ const script = path.join(root, 'session.js')
   if (card.button) await click(...card.button)
   check('a click on Allow once answers', await until(() => answer !== null, 4000) && /"behavior":"allow"/.test(answer), answer)
 
-  await post('event', { session_id: 's', hook_event_name: 'Stop', last_assistant_message: 'The tests pass.' }); await wait(800)
-  if (/Session window/.test(front())) console.log('note: the session was in front already')
-  await click(x, y)
-  const last = snap('last', at.right - 526, at.top + 200, at.right - 86, at.bottom)
-  if (last.button) await click(...last.button)
-  check('Open session brings its window forward', await until(() => /Session window/.test(front()), 4000), { front: front(), last }); snap('opened')
+  for (const [id, name] of [['s', 'Classic'], ['t', 'Terminal']]) {
+    if (id !== 's') await post('event', { session_id: id, hook_event_name: 'UserPromptSubmit', prompt: name })
+    await post('event', { session_id: id, hook_event_name: 'Stop', last_assistant_message: 'The tests pass.' }); await wait(800)
+    const before = front()
+    await click(x, y)
+    const last = snap('last-' + name, at.right - 526, at.top + 200, at.right - 86, at.bottom)
+    if (last.button) await click(...last.button)
+    check(`Open session brings its window forward: ${name}`, !before.startsWith(name) && await until(() => front().startsWith(name), 4000), { before, front: front(), last })
+    snap('opened-' + name)
+  }
 
   // Beside Meow's own pieces the mouse reaches what lies under its clear window.
   place(at.right - 300, at.bottom - 60); await wait(300)
@@ -96,7 +105,7 @@ const script = path.join(root, 'session.js')
   execFileSync(path.join(path.dirname(exe), 'Uninstall Meow.exe'), ['/S'], { env, timeout: 60000 })
   check('uninstalled: the app is gone', await until(() => !fs.existsSync(exe), 40000))
   check('and so are its lines in Claude Code\u2019s settings', JSON.stringify(JSON.parse(fs.readFileSync(settings, 'utf8'))) === before, fs.readFileSync(settings, 'utf8'))
-  try { process.kill(pid) } catch {} ; node.kill(); other.kill()
+  for (const pid of started) try { process.kill(pid) } catch {}
   await Promise.race([asked.catch(() => {}), wait(100)])
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED')
   process.exit(failures ? 1 : 0)
