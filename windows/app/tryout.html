@@ -15,6 +15,19 @@ html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
 .tools { display: flex; flex-wrap: wrap; gap: 10px; }
 .tools button { height: 40px; padding: 0 16px; border: 1px solid #9AA5B8; border-radius: 6px; background: #fff; color: #1F2633; font: 600 14px 'Segoe UI', system-ui, sans-serif; }
 .tools button:hover { background: #E6EAF2; }
+#menu { position: fixed; right: 60px; bottom: 54px; z-index: 5; min-width: 250px; padding: 6px; border: 1px solid #C9CFDA; border-radius: 8px; background: #F7F8FB; box-shadow: 0 8px 24px rgba(10, 20, 50, .3); }
+#menu button { display: block; width: 100%; padding: 8px 12px; border: 0; border-radius: 4px; background: none; color: #1F2633; font: 14px 'Segoe UI', system-ui, sans-serif; text-align: left; }
+#menu button:hover:enabled { background: #E1E6F0; }
+#menu button:disabled { color: #5B6475; }
+#menu hr { margin: 5px 0; border: 0; border-top: 1px solid #D5DAE4; }
+#menu[hidden] { display: none; }
+#question { width: min(460px, 88vw); padding: 22px; border: 1px solid #C9CFDA; border-radius: 8px; background: #fff; color: #1F2633; font: 14px/1.45 'Segoe UI', system-ui, sans-serif; box-shadow: 0 14px 40px rgba(10, 20, 50, .35); }
+#question b { font-size: 17px; }
+#question p { margin: 10px 0 14px; white-space: pre-line; }
+#question label { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+#question .answers-row { display: flex; gap: 8px; justify-content: flex-end; }
+#question .answers-row button { height: 34px; padding: 0 18px; border: 1px solid #9AA5B8; border-radius: 4px; background: #fff; color: #1F2633; font: inherit; }
+#question .answers-row button:first-child { background: #5B3FE0; border-color: #5B3FE0; color: #fff; }
 </style>
 </head>
 <body>
@@ -31,7 +44,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
 <li><b>Click the cat that wants to delete a folder.</b> There is no Allow here, on purpose.</li>
 <li><b>Click a finished cat</b> to read its last message. It turns gray.</li>
 <li><b>Minimize it</b> with the line at the top of the list, then click the paw.</li>
-<li><b>Hide it</b> with the x, then click the paw by the clock.</li>
+<li><b>Hide it</b> with the x, then click the paw by the clock to bring it back.</li>
+<li><b>Click the paw by the clock again</b> for its menu: connect, disconnect, start, quit.</li>
 <li><b>Drag the word Meow</b> up or down to move it.</li>
 </ol>
 <div class="tools"><button type="button" id="again">Start over</button><button type="button" id="ask">A new question arrives</button></div>
@@ -43,6 +57,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
 <div style="text-align: right"><div id="clock">10:24</div><div id="day">31/12/2026</div></div></div></div></div>
 <div id="meow" style="position: fixed; bottom: 48px"></div>
 <script src="cats.js"></script>
+<div id="menu" hidden></div>
+<dialog id="question"></dialog>
+<script src="words.js"></script>
 <script src="demo.js"></script>
 <script src="widget.js"></script>
 </body>

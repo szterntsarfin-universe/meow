@@ -1,5 +1,6 @@
 {
   "name": "meow-windows",
+  "productName": "Meow",
   "version": "0.1.0",
   "private": true,
   "description": "Meow for Windows",
@@ -8,9 +9,50 @@
   "scripts": {
     "try": "electron . --try",
     "start": "electron .",
-    "test": "node test/rules.js && electron test/screens.js"
+    "test": "node test/rules.js && electron test/screens.js",
+    "build": "electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
-    "electron": "45.8.3"
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "koffi": "3.6.0"
+  },
+  "author": "Meow",
+  "build": {
+    "appId": "com.meow.widget",
+    "productName": "Meow",
+    "files": [
+      "app/**",
+      "bridge.js",
+      "package.json",
+      "!app/tryout.html",
+      "!app/demo.js",
+      "!app/paw@2x.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "app/paw.ico",
+      "artifactName": "Meow-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": false,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": true,
+      "include": "installer.nsh",
+      "uninstallDisplayName": "Meow"
+    },
+    "toolsets": {
+      "nsis": "1.2.1"
+    }
   }
 }

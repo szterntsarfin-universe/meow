@@ -92,7 +92,7 @@ function withHooks(settings, { port = PORT, secret }) {
   const all = without(settings)
   all.hooks = { ...all.hooks }
   const add = (event, where, timeout, matcher) => {
-    const hook = { type: 'http', url: `http://127.0.0.1:${port}/${where}`, timeout, 
+    const hook = { type: 'http', url: `http://127.0.0.1:${port}/${where}`, timeout,
       headers: { 'X-Meow': secret, 'X-Entrypoint': '$CLAUDE_CODE_ENTRYPOINT' }, allowedEnvVars: ['CLAUDE_CODE_ENTRYPOINT'] }
     all.hooks[event] = [...(all.hooks[event] || []), matcher ? { matcher, hooks: [hook] } : { hooks: [hook] }]
   }
@@ -113,8 +113,19 @@ function change(folder, how) {
   fs.renameSync(file + '.meow-new', file)
 }
 
+/** 'connected', 'none', or 'old': there are lines of Meow's, for another port or secret, or not all of them. */
+function standing({ port, secret }, folder = configFolder()) {
+  const file = path.join(folder, 'settings.json')
+  if (!fs.existsSync(file)) return 'none'
+  const settings = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '') || '{}')
+  const found = Object.values(settings.hooks || {}).flat().flatMap(g => g.hooks || []).filter(isOurs)
+  if (!found.length) return 'none'
+  const right = found.filter(h => h.headers['X-Meow'] === secret && h.url.startsWith(`http://127.0.0.1:${port}/`))
+  return right.length === found.length && found.length === PLAIN.length + MATCHED.length + 1 ? 'connected' : 'old'
+}
+
 const newSecret = () => crypto.randomBytes(24).toString('hex')
 const connect = (options, folder = configFolder()) => change(folder, settings => withHooks(settings, options))
 const disconnect = (folder = configFolder()) => change(folder, without)
 
-module.exports = { Bridge, connect, disconnect, newSecret, PORT }
+module.exports = { Bridge, connect, disconnect, standing, newSecret, configFolder, PORT }

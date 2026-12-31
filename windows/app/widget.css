@@ -76,7 +76,15 @@
 .answers { padding: 0 0 0 14px; margin: 0; border-left: 3px solid #7656FA; border-radius: 2px; list-style: none; color: #DCD7EE; }
 .answers li { padding: 6px 0; }
 
+.empty .do { display: block; margin-top: 10px; color: #fff !important; }
+#gone { position: absolute; right: 12px; width: 320px; padding: 16px; font-size: 13px; }
+#gone b { font-size: 15px; font-weight: 600; }
+#gone ul { margin: 6px 0 14px; padding-left: 18px; }
+#gone li { margin-bottom: 4px; }
+
 #toast { position: absolute; right: 86px; max-width: 340px; padding: 10px 14px; font-size: 13px; color: #DCD7EE; }
+
+#toast.under { right: 12px; }
 
 /* A working cat fills with pink and empties, a pixel at a time. One that asks hops now and then. */
 @keyframes fill { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0); } }

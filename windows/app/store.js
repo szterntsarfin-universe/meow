@@ -27,7 +27,7 @@ class Store {
     if (!s) {
       if (!['UserPromptSubmit', 'PreToolUse', 'PermissionRequest', 'Notification'].includes(event)) return
       const cwd = String(p.cwd || '')
-      s = { id, title: path.win32.basename(cwd) || 'Claude session', named: false, place: PLACES[entrypoint] || 'Claude Code', state: 'working', since: this.now(), unseen: false, live: '', question: null, last: '' }
+      s = { id, title: path.win32.basename(cwd) || 'Claude session', named: false, place: PLACES[entrypoint] || 'Claude Code', from: entrypoint, cwd, state: 'working', since: this.now(), unseen: false, live: '', question: null, last: '' }
       this.sessions.set(id, s)
     }
     const own = !p.agent_id // (not one of its helpers)
@@ -147,6 +147,18 @@ class Store {
 
   /** The user looks at a finished session: gray from now on, in its place until its card closes. */
   look(id) { const s = this.sessions.get(id); if (s && ['done', 'failed'].includes(s.state)) { if (s.unseen) this.held = id; s.unseen = false; this.changed() } }
+  /** The user went to it: a finished turn, or the question at its end, was seen there. */
+  visit(id) {
+    const s = this.sessions.get(id)
+    if (!s) return
+    if (s.state === 'waiting' && s.question && !this.waits(id)) { this.set(s, 'done'); s.question = null }
+    if (s.state !== 'waiting') s.unseen = false
+    this.changed()
+  }
+
+  /** Disconnected: nothing more will be heard of any of them. */
+  clear() { for (const ask of [...this.asks]) this.finish(ask, null, false); this.sessions.clear(); this.held = null; this.changed() }
+
   letGo() { if (this.held) { this.held = null; this.changed() } }
 
   state() {

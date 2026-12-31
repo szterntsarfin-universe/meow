@@ -1,9 +1,12 @@
 'use strict'
 // All that the window may do: hear how the sessions stand, and pass on a click.
 const { contextBridge, ipcRenderer } = require('electron')
+const hear = name => f => ipcRenderer.on(name, (_, value) => f(value))
 contextBridge.exposeInMainWorld('meow', {
-  canHide: false, // (until there is a paw by the clock to bring it back)
+  keeps: true, // (remembers where it stood)
   act: (what, value) => ipcRenderer.send('act', String(what), value),
-  onState: hear => { ipcRenderer.on('state', (_, state) => hear(state)); ipcRenderer.send('act', 'ready') },
-  onSay: hear => ipcRenderer.on('say', (_, text) => hear(text))
+  onState: f => { hear('state')(f); ipcRenderer.send('act', 'ready') },
+  onSay: hear('say'),
+  onWent: hear('went'),
+  onHidden: hear('hidden')
 })

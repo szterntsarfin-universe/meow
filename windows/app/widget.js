@@ -4,8 +4,9 @@
 {
   const SHOWN = 4, ARM = 450
   const root = document.getElementById('meow')
-  let state = { sessions: [], waiting: 0 }
-  let open = false, mini = false, all = false, shown = null, top = 150, drag = null, closing = 0, inside = null, moved = false
+  let state = { sessions: [], waiting: 0, connected: true }, hidden = false, leaving = 0
+  const kept = (() => { try { return meow.keeps && JSON.parse(localStorage.getItem('meow')) || {} } catch { return {} } })()
+  let open = false, mini = kept.mini === true, all = false, shown = null, top = Number.isFinite(kept.top) ? kept.top : 150, drag = null, closing = 0, inside = null, moved = false
   const rows = new Map()
 
   const el = (tag, className = '', text = '') => { const e = document.createElement(tag); if (className) e.className = className; if (text) e.textContent = text; return e }
@@ -13,25 +14,34 @@
   const X = 'M2 2l8 8M10 2l-8 8'
   const hit = (tag, id) => { const e = el(tag); e.id = id; e.dataset.hit = ''; e.hidden = true; return e }
 
-  const panel = hit('section', 'panel'), head = el('div', 'head'), list = el('div', 'rows'), more = el('button', 'more'), empty = el('div', 'empty', 'No Claude Code sessions yet. One shows up here at its first message.')
+  const panel = hit('section', 'panel'), head = el('div', 'head'), list = el('div', 'rows'), more = el('button', 'more'), empty = el('div', 'empty')
   panel.setAttribute('aria-label', 'Meow'); more.type = 'button'
   more.innerHTML = '<i><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg><u style="text-decoration:none"></u></i><span></span>'
-  head.append(Cats.paw(), el('b', '', 'Meow'), icon('Minimize', 'M1 6h10', () => { close(); setOpen(false); mini = true; draw() }))
-  if (meow.canHide) head.append(icon('Close', X, () => { close(); setOpen(false); meow.act('hide') }))
+  head.append(Cats.paw(), el('b', '', 'Meow'), icon('Minimize', 'M1 6h10', () => { close(); setOpen(false); mini = true; keep(); draw() }))
+  head.append(icon('Hide Meow', X, () => { close(); setOpen(false); meow.act('hide') }))
   panel.append(head, el('div', 'rule'), list, empty, more)
   const small = hit('button', 'mini'), count = el('span', 'count')
   small.type = 'button'; small.append(Cats.paw(), count)
   const card = hit('section', 'card'), toast = hit('div', 'toast')
   toast.setAttribute('role', 'status')
-  root.append(panel, small, card, toast)
+  const link = el('button', 'do main', 'Connect to Claude Code'); link.type = 'button'; link.onclick = () => { setOpen(false); meow.act('connect') }
+  empty.append(el('span'), link)
+  // What the x says: how to get it back.
+  const gone = hit('section', 'gone'), ways = el('ul'), choose = el('div', 'buttons')
+  for (const way of ['Click the pink paw by the clock', 'No paw there? Click the small ^ arrow next to the clock', 'Or open Meow again from the Start menu']) ways.append(el('li', '', way))
+  for (const [text, act] of [['OK', () => { gone.hidden = true }], ['Undo', () => meow.act('show')]]) { const b = el('button', text === 'OK' ? 'do main' : 'do', text); b.type = 'button'; b.onclick = act; choose.append(b) }
+  gone.append(el('b', '', 'Meow is hidden'), el('div', 'small', 'To bring it back:'), ways, choose)
+  root.append(panel, small, card, toast, gone)
+
+  const keep = () => { if (meow.keeps) try { localStorage.setItem('meow', JSON.stringify({ mini, top })) } catch {} }
 
   // MARK: Drawing
 
   const ago = since => { const m = Math.floor((Date.now() - since) / 60000); return m < 1 ? 'now' : m < 60 ? `${m} min` : m < 1440 ? `${Math.floor(m / 60)} h` : `${Math.floor(m / 1440)} d` }
 
   function draw() {
-    if (root.hidden) return
-    panel.hidden = mini; small.hidden = !mini
+    if (hidden) { panel.hidden = small.hidden = card.hidden = toast.hidden = true; if (!gone.hidden) place(); return }
+    gone.hidden = true; panel.hidden = mini; small.hidden = !mini
     count.hidden = !state.waiting; count.textContent = state.waiting > 9 ? '9+' : state.waiting
     small.setAttribute('aria-label', `Open Meow, ${state.waiting} waiting for you`)
     panel.classList.toggle('open', open)
@@ -57,6 +67,8 @@
       if (list.children[i] !== row) list.insertBefore(row, list.children[i] || null)
     })
     empty.hidden = state.sessions.length > 0
+    link.hidden = state.connected !== false
+    empty.firstChild.textContent = link.hidden ? 'No Claude Code sessions yet. One shows up here at its first message.' : 'Meow is not connected to Claude Code, so it has nothing to show yet.'
     const left = state.sessions.length - SHOWN
     more.hidden = left <= 0; more.classList.toggle('less', all)
     more.querySelector('u').textContent = all ? '' : left
@@ -69,7 +81,10 @@
     const room = root.clientHeight, at = (e, y) => { e.style.top = Math.max(12, Math.min(y, room - e.offsetHeight - 12)) + 'px' }
     at(mini ? small : panel, top)
     if (!card.hidden) at(card, (mini ? small : panel).offsetTop)
-    if (!toast.hidden) at(toast, (mini ? small : panel).offsetTop)
+    if (!gone.hidden) at(gone, top)
+    // (Beside the strip, but under the open list: it never lies over it.)
+    toast.classList.toggle('under', open)
+    if (!toast.hidden) at(toast, open ? panel.offsetTop + panel.offsetHeight + 8 : (mini ? small : panel).offsetTop)
   }
 
   // MARK: The card
@@ -148,7 +163,7 @@
     draw()
     if (s.card.kind === 'last') meow.act('look', id)
   }
-  function close() { if (!shown) return; shown = null; meow.act('close'); draw() }
+  function close() { armed = false; if (!shown) return; shown = null; meow.act('close'); draw() }
 
   let hushed = 0
   function say(text) { toast.textContent = text; toast.hidden = false; place(); clearTimeout(hushed); hushed = setTimeout(() => { toast.hidden = true }, 4000) }
@@ -166,17 +181,25 @@
   })
   document.documentElement.addEventListener('mouseleave', () => { if (inside && !drag) { inside = false; meow.act('mouse', false) } if (open && !drag) setOpen(false) })
 
-  small.onclick = () => { mini = false; toast.hidden = true; draw(); setOpen(true) }
+  small.onclick = () => { mini = false; keep(); toast.hidden = true; draw(); setOpen(true) }
   more.onclick = () => { all = !all; draw() }
 
   head.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button')) return; drag = { y: e.clientY, top: panel.offsetTop }; moved = false; head.setPointerCapture(e.pointerId); head.classList.add('held') })
   head.addEventListener('pointermove', e => { if (!drag) return; if (Math.abs(e.clientY - drag.y) > 3) moved = true; top = drag.top + e.clientY - drag.y; place() })
-  const drop = () => { if (!drag) return; drag = null; top = panel.offsetTop; head.classList.remove('held'); setTimeout(() => { moved = false }) }
+  const drop = () => { if (!drag) return; drag = null; top = panel.offsetTop; keep(); head.classList.remove('held'); setTimeout(() => { moved = false }) }
   head.addEventListener('pointerup', drop); head.addEventListener('pointercancel', drop)
 
   addEventListener('resize', place)
   setInterval(draw, 30000)
   meow.onState(next => { state = next; draw() })
   meow.onSay(say)
-  meow.onHidden?.(hidden => { root.hidden = hidden; draw() })
+  meow.onWent?.(close) // (the session is in front now: its card would be in the way)
+  meow.onHidden(now => {
+    if (now === hidden) return
+    if (now) { close(); setOpen(false) }
+    hidden = now; gone.hidden = !now
+    clearTimeout(leaving)
+    if (now) leaving = setTimeout(() => { gone.hidden = true }, 20000)
+    draw()
+  })
 }

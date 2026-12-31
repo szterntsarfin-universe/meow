@@ -3,7 +3,9 @@
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path')
 const { verdict, DELETES, SENDS, SECRETS, UNKNOWN } = require('../app/rules')
 const { Store } = require('../app/store')
-const { Bridge } = require('../bridge')
+const { Bridge, connect, disconnect, standing } = require('../bridge')
+const { linkOf, pidOf, appFolders } = require('../app/reach')
+const Words = require('../app/words')
 let failures = 0, count = 0
 const check = (name, ok, more = '') => { count++; if (!ok) { failures++; console.log(`FAIL  ${name}  ${more}`) } }
 const word = v => ({ [DELETES]: 'deletes', [SENDS]: 'sends', [SECRETS]: 'secrets', [UNKNOWN]: 'unknown' })[v] || 'ok'
@@ -85,6 +87,40 @@ check('answered whole', answers[0].updatedInput.answers['Sort?'] === 'A' && answ
 check('a plan is left to Claude', ask('a', 'ExitPlanMode', {}) === false && see('a').mood === 'asks')
 tell('a', 'SessionEnd')
 check('closed: it leaves', !see('a'))
+
+// Going to a session.
+tell('g', 'UserPromptSubmit', { prompt: 'g' }); tell('g', 'Stop', { last_assistant_message: 'Which?' })
+store.visit('g')
+check('a question at the end of a turn was seen there', see('g').mood === 'seen' && see('g').card.text === 'Which?')
+id = ask('g', 'Bash', { command: 'ls' }); store.visit('g')
+check('a permission still waits after a visit', see('g').mood === 'asks' && store.asks.length === 1)
+answers.length = 0; store.clear()
+check('disconnected: the list is empty, and Claude asks itself', !store.state().sessions.length && !store.asks.length && answers[0] === null)
+
+const env = { APPDATA: path.join(root, 'Roaming'), LOCALAPPDATA: path.join(root, 'Local') }
+const save = (record, ...at) => { const f = path.join(root, ...at); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, typeof record === 'string' ? record : JSON.stringify(record)) }
+save({ sessionId: 'local_11-aa', cliSessionId: 'one' }, 'Roaming', 'Claude', 'claude-code-sessions', 'a', 'o', 'local_11-aa.json')
+save({ sessionId: 'local_22-bb', cliSessionId: 'two' }, 'Local', 'Packages', 'Claude_x', 'LocalCache', 'Roaming', 'Claude', 'claude-code-sessions', 'a', 'o', 'local_22-bb.json')
+save({ sessionId: 'local_3&x=y', cliSessionId: 'bad' }, 'Roaming', 'Claude', 'claude-code-sessions', 'a', 'o', 'local_3.json')
+save('{', 'Roaming', 'Claude', 'claude-code-sessions', 'a', 'o', 'local_4.json')
+save({ sessionId: 'one', pid: 77 }, 'config', 'sessions', '77.json')
+check('the Claude app\u2019s own link, however it was installed', linkOf('one', appFolders(env)) === 'claude://code/continue?session=local_11-aa' && linkOf('two', appFolders(env)).endsWith('local_22-bb'))
+check('no link from a strange record', linkOf('bad', appFolders(env)) === '' && linkOf('none', appFolders(env)) === '')
+check('the program of a session', pidOf('one', path.join(root, 'config')) === 77 && pidOf('two', path.join(root, 'config')) === 0)
+
+// Claude Code's settings.
+const conf = path.join(root, 'conf'), settings = path.join(conf, 'settings.json'), mine = { port: 5000, secret: 'a' }
+const theirs = JSON.stringify({ model: 'x', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'say hi' }] }] } })
+check('no settings yet', standing(mine, conf) === 'none')
+save(theirs, 'conf', 'settings.json')
+check('someone else\u2019s lines are not Meow\u2019s', standing(mine, conf) === 'none')
+connect(mine, conf)
+check('connected, for this port and secret only', standing(mine, conf) === 'connected' && standing({ ...mine, port: 5001 }, conf) === 'old' && standing({ ...mine, port: 50 }, conf) === 'old' && standing({ ...mine, secret: 'b' }, conf) === 'old')
+connect({ ...mine, port: 5001 }, conf); disconnect(conf)
+check('disconnected: as it was before', JSON.stringify(JSON.parse(fs.readFileSync(settings, 'utf8'))) === theirs && standing(mine, conf) === 'none')
+
+const ids = now => Words.menu({ waiting: 0, hidden: false, connected: true, atStart: false, version: '1', ...now }).filter(Boolean).map(r => r.id).join()
+check('the paw\u2019s menu', ids({}) === 'count,hide,atStart,disconnect,version,quit' && ids({ hidden: true, connected: false }) === 'count,show,atStart,connect,version,quit')
 
 // The connection.
 ;(async () => {

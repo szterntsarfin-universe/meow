@@ -1,4 +1,4 @@
-# Tries Meow's connection with the real Claude Code on a real Windows computer. It uses no login, key or secret.
+# Builds Meow for Windows and tries it on a real Windows computer, also with the real Claude Code. No login, key or secret.
 name: Windows
 on:
   push:
@@ -36,3 +36,49 @@ jobs:
       - name: Prove it
         shell: pwsh
         run: node windows/test/prove.js $env:CLAUDE
+      - name: Get the tools
+        shell: pwsh
+        run: npm ci --prefix windows
+      - name: The rules
+        shell: pwsh
+        run: node windows/test/rules.js
+      - name: The screens
+        shell: pwsh
+        working-directory: windows
+        run: npx electron test/screens.js pictures $env:CLAUDE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screens-${{ matrix.git }}-git
+          path: windows/pictures
+          retention-days: 7
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    name: Install it, use it, take it off
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the installer
+        shell: pwsh
+        working-directory: windows
+        run: |
+          npm ci
+          npm run build
+      - name: Use it as a person would
+        shell: pwsh
+        working-directory: windows
+        run: node test/windows.js dist/Meow-Setup.exe pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: app-pictures
+          path: windows/pictures
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Meow-Setup
+          path: windows/dist/Meow-Setup.exe
+          retention-days: 7
