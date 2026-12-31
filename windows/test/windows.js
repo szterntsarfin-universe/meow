@@ -105,19 +105,21 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   check('opened twice, it is still one Meow', running() && lines().length === 9)
 
   // The paw by the clock and its menu.
-  const spot = name => { const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'spot.ps1'), name], { encoding: 'utf8' }), m = /at (\d+) (\d+)/.exec(out); if (!m) console.log(`note: "${name}" ${out.trim().slice(0, 900)}`); return m && [+m[1], +m[2]] }
-  const paw = async () => { let p = spot('Meow'); if (!p) { const arrow = spot('Show Hidden Icons'); if (arrow) await click(...arrow); p = spot('Meow') } if (p) await click(...p); return !!p }
+  const spot = (name, quiet) => { const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'spot.ps1'), name], { encoding: 'utf8' }), m = /at (\d+) (\d+)/.exec(out); if (!m && !quiet) console.log(`note: "${name}" ${out.trim().slice(0, 900)}`); return m && [+m[1], +m[2]] }
+  const paw = async () => { let p = spot('Meow', true); if (!p) { const arrow = spot('Show Hidden Icons', true); if (arrow) await click(...arrow); p = spot('Meow') } if (p) await click(...p); return !!p }
   const choose = async name => { const p = spot(name); if (p) await click(...p); return !!p }
   const atStart = () => { try { return execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'], { encoding: 'utf8' }).split(/\r?\n/).find(l => /Meow\.exe/i.test(l)) || '' } catch { return '' } }
   const cats = () => snap('cats', 0, 0, 0, 0).strip
   check('the paw is by the clock', await paw()); snap('menu')
-  check('Start with Windows, from its menu', await choose('Start with Windows') && await until(() => atStart().includes('--at-login'), 4000), atStart())
+  const on = await choose('Start with Windows') && await until(() => atStart().includes('--at-login'), 4000)
+  check('Start with Windows, from its menu', on, atStart())
   await paw(); await choose('Start with Windows')
-  check('and off again', await until(() => !atStart(), 4000), atStart())
+  check('and off again', on && await until(() => !atStart(), 4000), atStart())
   await paw()
-  check('Hide Meow', await choose('Hide Meow') && !cats()); await wait(300)
+  const gone = await choose('Hide Meow') && !cats()
+  check('Hide Meow', gone); await wait(300)
   await paw(); await wait(500)
-  check('a click on the paw brings it back', cats())
+  check('a click on the paw brings it back', gone && cats())
   await paw()
   check('Quit Meow', await choose('Quit Meow') && await until(() => !running(), 8000)); snap('quit')
   if (running()) execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow | Stop-Process -Force'])
