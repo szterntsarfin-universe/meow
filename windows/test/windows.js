@@ -41,7 +41,7 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
 ;(async () => {
   execFileSync(setup, ['/S'], { timeout: 120000 })
   check('it installs without an administrator', await until(() => fs.existsSync(exe)))
-  execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow -ErrorAction SilentlyContinue | Stop-Process -Force']) // (in case the installer opened it, without this test's own settings)
+  execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow -ErrorAction SilentlyContinue | Stop-Process -Force; exit 0']) // (in case the installer opened it, without this test's own settings)
   await wait(1500)
 
   spawn(exe, [], { env, detached: true, stdio: 'ignore' }).unref()
@@ -87,7 +87,7 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   check('opened twice, it is still one Meow', running() && lines().length === 9)
 
   // Closed: Claude Code finds no one there, and asks by itself.
-  execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow | Stop-Process -Force']); await wait(1000)
+  execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow | Stop-Process -Force; exit 0']); await wait(1000)
   check('closed, nothing listens', await post('event', { session_id: 's', hook_event_name: 'Stop' }).then(() => false, () => true))
 
   execFileSync(path.join(path.dirname(exe), 'Uninstall Meow.exe'), ['/S'], { env, timeout: 60000 })
