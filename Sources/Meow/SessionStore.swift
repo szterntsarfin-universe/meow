@@ -221,10 +221,6 @@ final class SessionStore: ObservableObject {
 
     /// The switch was asked for a while ago and still doesn't work (see `DesktopWatcher.stuck`).
     @Published private(set) var desktopSwitchStuck = false
-    /// How an update of Meow goes (see `Updates`).
-    @Published var update = Updates.State.none {
-        didSet { onChange?() } // (the list makes room for its row)
-    }
 
     /// Experimental: follow regular chats in the Claude desktop app (needs Accessibility permission).
     /// On by itself once Meow may read windows (the Accessibility switch is on), unless it was turned off.

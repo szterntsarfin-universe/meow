@@ -51,9 +51,9 @@ This builds the app into `~/Applications` and adds Meow's hooks to Claude Code's
 
 ## New versions
 
-Right-click Meow and click **Check for New Version**. It says that you have the newest one, or shows what is new. Press **Update** to install it: Meow downloads the code from this page, builds it on your Mac and restarts. Nothing is installed without your click. If it fails, the Meow you have stays. Your Mac may ask for the Accessibility permission again afterwards; the window tells you when.
+Right-click Meow and click **Check for New Version**. It says that you have the newest one, or shows what is new and opens this page. Meow never downloads or installs anything: to get the new version, download it here and run `bash install.sh` again. Your Mac may then ask for the Accessibility permission again.
 
-The same menu shows which version you have. Neither is there? Then download and install Meow once more.
+The same menu shows which version you have. No version there? Then it is an old one.
 
 (For whoever publishes: a new `## number` at the top of [WHATS-NEW.md](WHATS-NEW.md) is what makes a version show for people who check.)
 

@@ -74,20 +74,18 @@ func updates() {
     check("update: a page that is something else is no version", Updates.read("404: Not Found", mine: 1) == .unreachable && Updates.read("", mine: 1) == .unreachable)
     let own = (try? String(contentsOfFile: "WHATS-NEW.md", encoding: .utf8)) ?? ""
     check("update: Meow's own file can be read", { if case .newer(let news) = Updates.read(own, mine: 1) { return !news.notes.isEmpty }; return false }())
-    let installer = (try? String(contentsOfFile: "install.sh", encoding: .utf8)) ?? ""
-    check("update: the installer can close the Meow that runs it", installer.contains("pkill -a -x Meow") && installer.contains("pgrep -a -x Meow"))
 }
 
 /// "Check for New Version…": nobody is asked until it is clicked. (Asked here: files of the test's own.)
 @MainActor func asking(_ panel: PanelController) async {
-    let store = panel.store, folder = FileManager.default.temporaryDirectory
+    let folder = FileManager.default.temporaryDirectory
     func page(_ text: String) -> URL {
         let url = folder.appendingPathComponent("news-\(UUID().uuidString).md")
         try? text.write(to: url, atomically: true, encoding: .utf8)
         return url
     }
     func answer(_ url: URL) async -> Updates.Answer {
-        let it = Updates(store: store, source: .init(news: url, code: url), mine: 3)
+        let it = Updates(source: url, mine: 3)
         return await withCheckedContinuation { done in it.ask { done.resume(returning: $0) } }
     }
     let new = page("## 12\n- Twelve"), same = page("## 3\n- Three")
@@ -96,6 +94,7 @@ func updates() {
     for url in [new, same] { try? FileManager.default.removeItem(at: url) }
     let app = (try? String(contentsOfFile: "Sources/Meow/Updates.swift", encoding: .utf8)) ?? ""
     check("asking: never by itself", !app.isEmpty && !app.contains("Timer") && Updates.shared == nil)
+    check("asking: nothing is downloaded or installed", ["Process()", "install.sh", ".zip", "curl"].allSatisfy { !app.contains($0) })
     for (name, one) in [("newest", Updates.Answer.newest), ("unreachable", .unreachable)] {
         let alert = Updates.window(one, mine: 3)
         alert.window.appearance = NSAppearance(named: .aqua); alert.layout()
@@ -103,7 +102,7 @@ func updates() {
         check("asking: the window for \(name)", alert.messageText == (one == .newest ? "No new version" : "Could not check"))
     }
     Updates.installed = 3; defer { Updates.installed = nil }
-    let bar = MenuBarItem(store: store, panel: panel), menu = NSMenu()
+    let bar = MenuBarItem(store: panel.store, panel: panel), menu = NSMenu()
     bar.menuNeedsUpdate(menu)
     let line = menu.items.first { $0.title == "Meow, version 3" }, item = menu.items.first { $0.title == "Check for New Version…" }
     check("menu: which version, and the way to check", line?.isEnabled == false && item?.isEnabled == true && item?.action != nil)
@@ -300,11 +299,6 @@ func rules() {
                 }
                 await pause(3)
                 server.releaseAll()
-            } else if args.first == "update" { // (an update from a folder of the test's own, which ends or fails this program)
-                let it = Updates(store: store, source: .init(news: URL(string: args[1])!, code: URL(string: args[1])!), mine: 1)
-                it.install(.init(version: 9, notes: []))
-                while store.update == .working { await pause(0.1) }
-                try? "\(store.update)".write(toFile: Config.home + "/ended", atomically: true, encoding: .utf8)
             } else {
                 rules(); oneTap(); catTimes(); addresses(); chatQuestions(); lastMessages(); theSwitch(); updates(); dotLog(); chatGPTCat()
                 await flow()
@@ -686,18 +680,6 @@ func rules() {
         }
 
         let news = Updates.News(version: 3, notes: ["Pink cats are always at the top of the list", "No more search box: a calmer list"])
-        for (name, state) in [("working", Updates.State.working), ("failed", .failed(news))] {
-            let view = NSHostingView(rootView: SessionList.updateCard(state, bare: false) {}.frame(width: 344).background(Theme.panel))
-            view.frame = NSRect(x: 0, y: 0, width: 344, height: Metrics.card)
-            let w = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
-            w.contentView = view; await pause(0.1); shot("update-\(name)", w)
-        }
-        let height = panel.listRect.height
-        store.update = .working; await pause(0.5)
-        check("update: the list makes room for its row", panel.listRect.height == height + Metrics.cardTop + Metrics.card, "\(panel.listRect.height) \(height)")
-        panel.keepListOpen = true; panel.setExpanded(true); await pause(0.8); shot("list-update", panel.listPanel)
-        store.update = .none; panel.keepListOpen = false; panel.setExpanded(false); await pause(0.8)
-        check("update: and takes it back", panel.listRect.height == height)
         for again in [true, false] {
             let view = NSHostingView(rootView: UpdateNotes(news: news, asksAgain: again).padding(14).environment(\.colorScheme, .dark))
             view.frame = NSRect(origin: .zero, size: view.fittingSize)

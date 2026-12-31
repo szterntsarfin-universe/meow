@@ -1,6 +1,9 @@
 # What's new in Meow
 
-The highest number is the newest version. Meow reads this file when you check for a new version, and shows these lines before it updates.
+The highest number is the newest version. Meow reads this file when you check for a new version, and shows these lines.
+
+## 5
+- No more Update button: Meow never downloads or installs anything. It shows what is new and links to its page on GitHub
 
 ## 4
 - Meow no longer checks for new versions by itself: right-click it and choose Check for New Version

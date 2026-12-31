@@ -157,12 +157,6 @@ struct SessionList: View {
                 .padding(.top, Metrics.cardTop)
                 .transition(PanelController.reduceMotion ? .opacity : .collapse)
             }
-
-            if store.update != .none {
-                Self.updateCard(store.update, bare: compact) { Updates.shared?.check() }
-                    .padding(.horizontal, Metrics.gutter)
-                    .padding(.top, Metrics.cardTop)
-            }
         }
         .padding(.bottom, Metrics.bottom)
         .frame(width: Metrics.listWidth)
