@@ -28,7 +28,7 @@ async function click(x, y) { place(x - 3, y); await wait(150); place(x, y); awai
 function snap(name, ...box) {
   const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'snap.ps1'), path.join(shots, `${++pictures}-${name}.png`), ...box.map(String)], { encoding: 'utf8' })
   const at = /button (\d+) (\d+)/.exec(out), area = /area (\S+) (\S+) (\S+) (\S+)/.exec(out)
-  return { dark: /dark/.test(out), button: at && [+at[1], +at[2]], right: +area[3], bottom: +area[4], top: +area[2] }
+  return { dark: /dark/.test(out), strip: /strip/.test(out), button: at && [+at[1], +at[2]], right: +area[3], bottom: +area[4], top: +area[2] }
 }
 const lines = () => { const hooks = JSON.parse(fs.readFileSync(settings, 'utf8')).hooks || {}; return Object.values(hooks).flat().flatMap(g => g.hooks) }
 const post = (where, event) => {
@@ -104,8 +104,24 @@ const running = () => /Meow\.exe/i.test(execFileSync('tasklist', ['/FI', 'IMAGEN
   spawn(exe, [], { env, detached: true, stdio: 'ignore' }).unref(); await wait(2500)
   check('opened twice, it is still one Meow', running() && lines().length === 9)
 
-  // Closed: Claude Code finds no one there, and asks by itself.
-  execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow | Stop-Process -Force; exit 0']); await wait(1000)
+  // The paw by the clock and its menu.
+  const spot = name => { const out = execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'spot.ps1'), name], { encoding: 'utf8' }), m = /at (\d+) (\d+)/.exec(out); if (!m) console.log(`note: "${name}" ${out.trim().slice(0, 900)}`); return m && [+m[1], +m[2]] }
+  const paw = async () => { let p = spot('Meow'); if (!p) { const arrow = spot('Show Hidden Icons'); if (arrow) await click(...arrow); p = spot('Meow') } if (p) await click(...p); return !!p }
+  const choose = async name => { const p = spot(name); if (p) await click(...p); return !!p }
+  const atStart = () => { try { return execFileSync('reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'], { encoding: 'utf8' }).split(/\r?\n/).find(l => /Meow\.exe/i.test(l)) || '' } catch { return '' } }
+  const cats = () => snap('cats', 0, 0, 0, 0).strip
+  check('the paw is by the clock', await paw()); snap('menu')
+  check('Start with Windows, from its menu', await choose('Start with Windows') && await until(() => atStart().includes('--at-login'), 4000), atStart())
+  await paw(); await choose('Start with Windows')
+  check('and off again', await until(() => !atStart(), 4000), atStart())
+  await paw()
+  check('Hide Meow', await choose('Hide Meow') && !cats()); await wait(300)
+  await paw(); await wait(500)
+  check('a click on the paw brings it back', cats())
+  await paw()
+  check('Quit Meow', await choose('Quit Meow') && await until(() => !running(), 8000)); snap('quit')
+  if (running()) execFileSync('powershell', ['-NoProfile', '-Command', 'Get-Process Meow | Stop-Process -Force'])
+  await wait(1000)
   check('closed, nothing listens', await post('event', { session_id: 's', hook_event_name: 'Stop' }).then(() => false, () => true))
 
   execFileSync(path.join(path.dirname(exe), 'Uninstall Meow.exe'), ['/S'], { env, timeout: 60000 })

@@ -11,6 +11,10 @@ $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
 # (Is the list open: its dark panel reaches this far left of the strip.)
 $c = $p.GetPixel($area.Right - 200, 158)
 if ([Math]::Abs($c.R - 0x17) + [Math]::Abs($c.G - 0x14) + [Math]::Abs($c.B - 0x1F) -lt 9) { 'dark' }
+# (Is the strip there: the pink of the paw at its top. The note that says Meow is hidden has none.)
+$pink = 0
+for ($x = $area.Right - 74; $x -lt $area.Right - 12; $x += 2) { for ($y = 160; $y -lt 200; $y += 2) { $c = $p.GetPixel($x, $y); if ($c.R -gt 240 -and [Math]::Abs($c.G - 0x93) -lt 12 -and [Math]::Abs($c.B - 0xAE) -lt 12) { $pink++ } } }
+if ($pink -gt 20) { 'strip' }
 for ($y = [Math]::Min($Bottom, $b.Height) - 1; $y -gt $Top; $y -= 6) {
   $run = 0
   for ($x = $Left; $x -lt [Math]::Min($Right, $b.Width); $x += 4) {
