@@ -1,0 +1,38 @@
+# Tries Meow's connection with the real Claude Code on a real Windows computer. It uses no login, key or secret.
+name: Windows
+on:
+  push:
+    branches: [windows]
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        git: [with, without]
+    name: Claude Code talks to Meow (${{ matrix.git }} Git)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Claude Code
+        shell: pwsh
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          $folder = Join-Path (npm root -g) '@anthropic-ai'
+          $claude = Get-ChildItem $folder -Recurse -Filter claude.exe | Sort-Object Length -Descending | Select-Object -First 1
+          if (-not $claude) { throw 'claude.exe was not found' }
+          "CLAUDE=$($claude.FullName)" >> $env:GITHUB_ENV
+      - name: Take Git away, as on many PCs
+        if: matrix.git == 'without'
+        shell: pwsh
+        run: |
+          Rename-Item 'C:\Program Files\Git' 'GitAway'
+          $left = $env:PATH -split ';' | Where-Object { $_ -notmatch '\\Git\\|\\usr\\bin|msys|mingw' }
+          "PATH=$($left -join ';')" >> $env:GITHUB_ENV
+      - name: Prove it
+        shell: pwsh
+        run: node windows/test/prove.js $env:CLAUDE
