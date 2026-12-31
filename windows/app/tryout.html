@@ -12,7 +12,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
 .guide p { margin: 0 0 14px; }
 .guide ol { margin: 0 0 18px; padding-left: 22px; }
 .guide li { margin-bottom: 9px; }
-.tools { display: flex; gap: 10px; }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; }
 .tools button { height: 40px; padding: 0 16px; border: 1px solid #9AA5B8; border-radius: 6px; background: #fff; color: #1F2633; font: 600 14px 'Segoe UI', system-ui, sans-serif; }
 .tools button:hover { background: #E6EAF2; }
 </style>
@@ -20,7 +20,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; color-scheme: light; }
 <body>
 <div style="position: fixed; inset: 0; width: 100%; height: 100vh; box-sizing: border-box; overflow: hidden; background: #5C8FC7; font-family: 'Segoe UI', system-ui, sans-serif">
 <svg aria-hidden="true" width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 1200 750" style="position: absolute; left: 0; top: 0"><path d="M0 430C260 300 420 560 720 430S1060 240 1200 330V750H0Z" fill="#4A7DB8"/><path d="M0 590C300 470 520 690 800 570S1100 460 1200 500V750H0Z" fill="#3A6AA5"/></svg>
-<div style="position: absolute; left: 70px; top: 56px; width: 680px; height: 560px; border-radius: 8px; background: #F7F8FB; box-shadow: 0 14px 40px rgba(10,20,50,.3); overflow: hidden">
+<div style="position: absolute; left: min(70px, 4vw); top: 56px; width: min(680px, calc(100vw - 170px)); min-height: 560px; border-radius: 8px; background: #F7F8FB; box-shadow: 0 14px 40px rgba(10,20,50,.3); overflow: hidden">
 <div style="display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 16px; background: #E6EAF2; font-size: 13px; color: #333A48"><span>Try-out: what to click</span><div style="display: flex; gap: 26px"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1 6h10"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1.5 1.5h9v9h-9z"/></svg><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="#4A5060" stroke-width="1.1"><path d="M1.5 1.5l9 9M10.5 1.5l-9 9"/></svg></div></div>
 <div class="guide">
 <h1>Meow for Windows</h1>
