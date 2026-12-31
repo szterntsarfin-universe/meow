@@ -10,7 +10,8 @@
     "try": "electron . --try",
     "start": "electron .",
     "test": "node test/rules.js && electron test/screens.js",
-    "build": "electron-builder --win --x64 --publish never"
+    "build": "electron-builder --win --x64 --publish never",
+    "build:mac": "electron-builder --win --x64 --publish never -c.toolsets.nsis=1.2.1"
   },
   "devDependencies": {
     "electron": "45.8.3",
@@ -50,9 +51,6 @@
       "deleteAppDataOnUninstall": true,
       "include": "installer.nsh",
       "uninstallDisplayName": "Meow"
-    },
-    "toolsets": {
-      "nsis": "1.2.1"
     }
   }
 }
